@@ -4005,6 +4005,9 @@ const Scene3D = (() => {
     dRing = new T.Mesh(new T.RingGeometry(.4, .56, 48), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .95, depthWrite: false, side: T.DoubleSide })); dRing.rotation.x = -Math.PI / 2; dRing.position.y = .05;
     dDisc = new T.Mesh(new T.CircleGeometry(.42, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25, depthWrite: false, side: T.DoubleSide })); dDisc.rotation.x = -Math.PI / 2; dDisc.position.y = .045;
     dArrow = new T.Mesh(new T.ConeGeometry(.27, .6, 4), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .6, roughness: .35 })); dArrow.rotation.x = Math.PI; dArrow.position.y = 1.05;
+    dArrow.add(new T.Mesh(new T.ConeGeometry(.27, .6, 4), new T.MeshBasicMaterial({ color: 0xffffff, side: T.BackSide })));  dArrow.children[0].scale.setScalar(1.25);   // 흰 윤곽: 파란 보드 위에서도 보이게
+    for (const m of [dRing, dDisc]) { m.material.depthTest = false; m.renderOrder = 999; }   // 색띠/건물 위에 항상 온전한 원으로 보이게
+    dRing.position.y = .12; dDisc.position.y = .11;
     dest.add(dRing, dDisc, dArrow); scene.add(dest);
   }
   api.showDest = (i, colHex) => { const t = TILE[i]; if (!t) return; if (!dest) mkDest(); const col = '#' + new T.Color(colHex || '#ffd23a').convertSRGBToLinear().getHexString(); dRing.material.color.set(col); dDisc.material.color.set(col); dArrow.material.color.set(col); dArrow.material.emissive.set(col); dest.position.set(t.x, TOP, t.z); const sc = Math.min(t.sx, t.sz) > 1.1 ? 1.25 : 1; dest.scale.setScalar(sc); dest.visible = true; clearTimeout(destTimer); destTimer = setTimeout(api.hideDest, 7000); };
@@ -4787,7 +4790,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1220-2329';
+const BUILD = '1220-2334';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
