@@ -3206,7 +3206,9 @@ async function takeTurn(p) {
       continue;
     }
     const d = [d6(), d6()]; S.dice = d;
-    await commit({ k: 'dice', d, pid: p.id });
+    const sm0 = d[0] + d[1], dbl0 = d[0] === d[1]; let dest = null;   // 도착 예정 칸 미리 표시용
+    if (p.island > 0) dest = dbl0 ? (p.pos + sm0) % 40 : null; else if (dbl0 && dbl + 1 === 3) dest = ISLAND; else dest = (p.pos + sm0) % 40;
+    await commit({ k: 'dice', d, pid: p.id, to: dest });
     const isD = d[0] === d[1], sum = d[0] + d[1];
     if (p.island > 0) {
       if (isD) { p.island = 0; await commit({ k: 'toast', text: '더블! 무인도 탈출!', tone: 'good' }); await walk(p, sum); await land(p); }
@@ -3952,6 +3954,7 @@ const Scene3D = (() => {
     if (ct && ct.visible) { arrow.visible = arrowRing.visible = true; arrow.position.set(ct.position.x, ct.position.y + 1.18 + Math.sin(tAll * 4) * .09, ct.position.z); arrow.rotation.y += dt * 2; arrowRing.position.set(ct.position.x, TOP + .03, ct.position.z); const s = 1 + Math.sin(tAll * 4) * .1; arrowRing.scale.set(s, s, s); arrowRing.material.color.set(ct.userData.col); arrow.children[0].material.color.set(ct.userData.col); arrow.children[0].material.emissive.set(ct.userData.col); }
     else arrow.visible = arrowRing.visible = false;
     // tile pick pulse
+    if (dest && dest.visible) { const k = Math.sin(tAll * 6); dRing.scale.setScalar(1 + .09 * k); dDisc.material.opacity = .24 + .1 * k; dArrow.position.y = 1.05 + .13 * Math.sin(tAll * 5); dArrow.rotation.y = tAll * 2; }
     if (pickOn) rings.forEach((r, i) => { if (!r) return; r.visible = i !== 30; r.material.opacity = i === pickSel ? .95 : .35 + Math.sin(tAll * 5 + i * .5) * .25; r.material.color.set(i === pickSel ? 0xff4b4b : 0xffd23a); });
     else rings.forEach(r => { if (r && r.userData.hold !== true && r.material.opacity <= 0) r.visible = false; });
     // fund tag
@@ -3995,6 +3998,17 @@ const Scene3D = (() => {
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); down = null; pinch0 = null; });
     requestAnimationFrame(tick); api.ready = true;
   };
+  /* 주사위 후 도착 예정 칸 표시 */
+  let dest, dRing, dDisc, dArrow, destTimer = 0;
+  function mkDest() {
+    dest = new T.Group(); dest.visible = false;
+    dRing = new T.Mesh(new T.RingGeometry(.4, .56, 48), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .95, depthWrite: false, side: T.DoubleSide })); dRing.rotation.x = -Math.PI / 2; dRing.position.y = .05;
+    dDisc = new T.Mesh(new T.CircleGeometry(.42, 40), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25, depthWrite: false, side: T.DoubleSide })); dDisc.rotation.x = -Math.PI / 2; dDisc.position.y = .045;
+    dArrow = new T.Mesh(new T.ConeGeometry(.27, .6, 4), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .6, roughness: .35 })); dArrow.rotation.x = Math.PI; dArrow.position.y = 1.05;
+    dest.add(dRing, dDisc, dArrow); scene.add(dest);
+  }
+  api.showDest = (i, colHex) => { const t = TILE[i]; if (!t) return; if (!dest) mkDest(); const col = '#' + new T.Color(colHex || '#ffd23a').convertSRGBToLinear().getHexString(); dRing.material.color.set(col); dDisc.material.color.set(col); dArrow.material.color.set(col); dArrow.material.emissive.set(col); dest.position.set(t.x, TOP, t.z); const sc = Math.min(t.sx, t.sz) > 1.1 ? 1.25 : 1; dest.scale.setScalar(sc); dest.visible = true; clearTimeout(destTimer); destTimer = setTimeout(api.hideDest, 7000); };
+  api.hideDest = () => { if (dest) dest.visible = false; clearTimeout(destTimer); };
   api.setPick = (on, sel) => { pickOn = !!on; pickSel = sel; if (!on) rings.forEach(r => { if (r) { r.visible = false; r.material.opacity = 0; } }); };
   api.setFund = amt => { const n = amt <= 0 ? 0 : Math.min(9, 1 + Math.floor(amt / 100000)); potCoins.forEach((c, k) => c.visible = k < n); };
   api.sync = function (s, instant) {
@@ -4527,7 +4541,7 @@ async function fxUnDeed(f) {
   el.remove();
 }
 /* 주사위 */
-async function fxDice(f) {
+async function fxDice(f, s) {
   diceAnimating = true; Sfx.dice();
   await Scene3D.rollDice(f.d);
   diceAnimating = false;
@@ -4535,11 +4549,12 @@ async function fxDice(f) {
   sparkBurst(r.x, r.y, f.d[0] === f.d[1] ? 18 : 6);
   floatNum(r.x, r.y - 20, String(f.d[0] + f.d[1]), 'plus', f.d[0] === f.d[1] ? '더블!' : '');
   { const sm = f.d[0] + f.d[1], db = f.d[0] === f.d[1]; if (!Voice.play(sm, db)) Voice.say((db ? '더블! ' : '') + Voice.num(sm)); }
+  if (f.to != null) { const pl = s && s.players.find(x => x.id === f.pid); Scene3D.showDest(f.to, pl ? pl.color : null); Sfx.hop(); }   // 도착 칸 미리 표시
   await sleep(f.d[0] === f.d[1] ? 1100 : 750);
 }
 /* 말 이동: 한 칸씩 콩콩 */
-async function fxMove(f, s) { await Scene3D.moveToken(f.pid, f.path, { fast: !!f.fast }); }
-async function fxJump(f) { Sfx.whoosh(); await Scene3D.jumpToken(f.pid, f.to); if (f.to === ISLAND) { Sfx.island(); Voice.line(mine(f.pid) ? 'island' : 'islandOther'); } else Sfx.bad(); }
+async function fxMove(f, s) { await Scene3D.moveToken(f.pid, f.path, { fast: !!f.fast }); Scene3D.hideDest(); }
+async function fxJump(f) { Sfx.whoosh(); await Scene3D.jumpToken(f.pid, f.to); Scene3D.hideDest(); if (f.to === ISLAND) { Sfx.island(); Voice.line(mine(f.pid) ? 'island' : 'islandOther'); } else Sfx.bad(); }
 async function fxToast(f, s) {
   const cur = s && s.order ? s.order[s.turn] : null, me = mine(cur);
   const t = $('#toast'); t.textContent = f.text; t.className = 'toast ' + (f.tone || ''); void t.offsetWidth; t.classList.add('on');
@@ -4569,7 +4584,7 @@ async function playFx(f, s) {
     case 'money': return fxMoney(f);
     case 'deed': return fxDeed(f);
     case 'unDeed': return fxUnDeed(f);
-    case 'dice': return fxDice(f);
+    case 'dice': return fxDice(f, s);
     case 'move': return fxMove(f, s);
     case 'jump': return fxJump(f);
     case 'toast': return fxToast(f, s);
@@ -4772,7 +4787,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1220-2323';
+const BUILD = '1220-2329';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
