@@ -374,6 +374,7 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
     <div class="tb-right">
       <button class="icon-btn" id="btnBgm" aria-label="배경음악"></button>
       <button class="icon-btn" id="btnSfx" aria-label="효과음"></button>
+      <button class="icon-btn" id="btnVoice" aria-label="주사위 음성 볼륨">🗣️</button>
       <button class="icon-btn" id="btnMenu" aria-label="메뉴">☰</button>
     </div>
   </div>
@@ -2864,7 +2865,8 @@ const tileColor = i => { const sp = SP[i]; return sp.t === 'city' ? GC[sp.g] : s
 
 /* ---------- sound effects (synth) ---------- */
 const Voice = {
-  v: null, keep: [], unlocked: false, buf: {}, loading: false,
+  v: null, keep: [], unlocked: false, buf: {}, loading: false, vol: Math.max(0, Math.min(100, +store.get('bm_vvol', 80))),
+  setVol(n) { this.vol = Math.max(0, Math.min(100, Math.round(n))); store.set('bm_vvol', this.vol); },
   load() { // 녹음된 숫자 음성을 미리 디코딩
     try {
       const c = Sfx.ctx; if (!c || this.loading || typeof VOICE_B64 === 'undefined') return; this.loading = true;
@@ -2873,10 +2875,10 @@ const Voice = {
   },
   play(sum, dbl) { // 녹음 음성 재생. 못 하면 false
     try {
-      const c = Sfx.ctx; if (!c || !Sfx.on || !this.buf[sum]) return false;
+      const c = Sfx.ctx; if (!c || !Sfx.on || !this.buf[sum]) return false; if (this.vol <= 0) return true;
       if (c.state === 'suspended') c.resume();
       let t = c.currentTime + .02;
-      const go = b => { const s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 1.6; s.connect(g); g.connect(c.destination); s.start(t); t += b.duration + .04; };
+      const go = b => { const s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = this.vol / 100 * 2.4; s.connect(g); g.connect(c.destination); s.start(t); t += b.duration + .04; };
       if (dbl && this.buf.d) go(this.buf.d);
       go(this.buf[sum]); return true;
     } catch (e) { return false; }
@@ -2887,11 +2889,11 @@ const Voice = {
   },
   say(t) {
     try {
-      if (!window.speechSynthesis || !Sfx.on) return;
+      if (!window.speechSynthesis || !Sfx.on || this.vol <= 0) return;
       const ss = speechSynthesis; if (ss.speaking || ss.pending) ss.cancel(); ss.resume();
       const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR';
       const v = this.pick(); if (v) { u.voice = v; u.lang = v.lang; }
-      u.rate = 1.0; u.pitch = 1.2; u.volume = 1;
+      u.rate = 1.0; u.pitch = 1.2; u.volume = Math.min(1, this.vol / 100 + .2);
       this.keep.push(u); u.onend = u.onerror = () => { this.keep = this.keep.filter(x => x !== u); };
       setTimeout(() => ss.speak(u), 30);
     } catch (e) {}
@@ -4444,7 +4446,7 @@ async function fxDice(f) {
   const r = Scene3D.screenOf('dice');
   sparkBurst(r.x, r.y, f.d[0] === f.d[1] ? 18 : 6);
   floatNum(r.x, r.y - 20, String(f.d[0] + f.d[1]), 'plus', f.d[0] === f.d[1] ? '더블!' : '');
-  if (Net.mode === 'local' || myIds.includes(f.pid)) { const sm = f.d[0] + f.d[1], db = f.d[0] === f.d[1]; if (!Voice.play(sm, db)) Voice.say((db ? '더블! ' : '') + Voice.num(sm)); }
+  { const sm = f.d[0] + f.d[1], db = f.d[0] === f.d[1]; if (!Voice.play(sm, db)) Voice.say((db ? '더블! ' : '') + Voice.num(sm)); }
   await sleep(f.d[0] === f.d[1] ? 1100 : 750);
 }
 /* 말 이동: 한 칸씩 콩콩 */
@@ -4641,9 +4643,12 @@ document.addEventListener('click', e => {
     case 'btnGuestJoin': guestJoin(); break;
     case 'btnBgm': Bgm.toggle(); if (Bgm.failed) openModal(`<h3>배경음악</h3><p>이 기기에서 유튜브 음악을 불러오지 못했어요. 인터넷 연결을 확인하거나, 유튜브에서 직접 틀어 주세요.</p><p><a href="https://www.youtube.com/watch?v=${YT_ID}" target="_blank" rel="noopener">유튜브에서 열기</a></p>`); break;
     case 'btnSfx': Sfx.on = !Sfx.on; store.set('bm_sfx', Sfx.on); updateAudioBtns(); break;
+    case 'btnVoice': openModal(`<h3>🗣️ 주사위 숫자 음성</h3><p>주사위 숫자를 읽어 주는 목소리의 크기예요. 0이면 꺼져요.</p><div style="display:flex;align-items:center;gap:10px;margin:14px 0"><span>🔈</span><input id="voiceVol" type="range" min="0" max="100" step="5" value="${Voice.vol}" style="flex:1"><span>🔊</span><b id="voiceVolN" style="min-width:34px;text-align:right">${Voice.vol}</b></div><button class="btn gold" id="voiceTest">들어보기</button>`); break;
+    case 'voiceTest': Sfx.unlock(); Voice.unlock(); if (!Voice.play(11, true)) Voice.say('더블! 십일'); break;
     case 'btnMenu': showMenu(); break;
   }
 });
+document.addEventListener('input', e => { if (e.target.id === 'voiceVol') { Voice.setVol(+e.target.value); const n = $('#voiceVolN'); if (n) n.textContent = Voice.vol; } });
 document.addEventListener('change', e => { if (e.target.id === 'startMoney' && S) { S.startMoney = e.target.value; commit(); } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeModal();
