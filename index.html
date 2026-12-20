@@ -3820,9 +3820,11 @@ const Scene3D = (() => {
         // flag
         const fl = new T.Group(); fl.add(mesh(new T.CylinderGeometry(.018, .018, .75, 6), M(0xdddddd, { metalness: .5 }), 0, .375, 0));
         const ps = new T.Shape(); ps.moveTo(0, 0); ps.lineTo(.36, .12); ps.lineTo(0, .26); ps.lineTo(0, 0);
-        const pn = mesh(new T.ExtrudeGeometry(ps, { depth: .015, bevelEnabled: false }), M(0xffffff, { roughness: .4 }), 0, .46, 0); pn.name = 'pen'; fl.add(pn);
+        const pn = mesh(new T.ExtrudeGeometry(ps, { depth: .015, bevelEnabled: false }), M(0xffffff, { roughness: .4 }), 0, .46, 0); pn.name = 'pen'; pn.rotation.x = -1.05; pn.position.y = .5; fl.add(pn);   // 위에서 내려다봐도 깃발천이 넓게 보이게 눕힘
+        { const es = new T.Shape(); es.moveTo(-.035, -.04); es.lineTo(.45, .12); es.lineTo(-.035, .30); es.lineTo(-.035, -.04); const eg = mesh(new T.ExtrudeGeometry(es, { depth: .01, bevelEnabled: false }), M(0xffffff, { roughness: .5 }), 0, 0, -.013, false); pn.add(eg); }   // 흰 테두리: 파란 판 위에서도 보이게
         fl.add(mesh(new T.SphereGeometry(.035, 8, 6), M(0xffd23a, { metalness: .8 }), 0, .76, 0, false));
-        fl.position.set((hor ? t.x : t.x + t.inner[0] * bo) - .29, TOP + .05, hor ? t.z + t.inner[1] * bo : t.z); fl.visible = false; scene.add(fl); flags[i] = fl;
+        fl.position.set(hor ? t.x : t.x + t.inner[0] * bo, TOP + .05, hor ? t.z + t.inner[1] * bo : t.z); if (!hor) fl.rotation.y = -Math.PI / 2;   // 세로 줄은 깃발천이 색띠 방향으로 뻗게
+         fl.visible = false; scene.add(fl); flags[i] = fl;
       }
       const ring = new T.Mesh(new T.RingGeometry(.46, .6, 40), new T.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: .0, depthWrite: false, side: T.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(t.x, TOP + .02, t.z); ring.visible = false; ring.scale.setScalar(Math.min(t.sx, t.sz) * 1.0); scene.add(ring); rings[i] = ring;
       const md = null;
@@ -4770,7 +4772,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1220-2302';
+const BUILD = '1220-2308';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
