@@ -2864,8 +2864,22 @@ const tileColor = i => { const sp = SP[i]; return sp.t === 'city' ? GC[sp.g] : s
 
 /* ---------- sound effects (synth) ---------- */
 const Voice = {
-  v: null, pick() { if (this.v) return this.v; const l = speechSynthesis.getVoices(); this.v = l.find(x => /ko[-_]KR/i.test(x.lang) && /google|yuna|female|sun-hi|heami/i.test(x.name)) || l.find(x => /^ko/i.test(x.lang)) || null; return this.v; },
-  say(t) { try { if (!window.speechSynthesis || !Sfx.on) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; const v = this.pick(); if (v) u.voice = v; u.rate = 1.0; u.pitch = 1.25; u.volume = 1; speechSynthesis.speak(u); } catch (e) {} },
+  v: null, keep: [], unlocked: false,
+  pick() { if (this.v) return this.v; const l = (window.speechSynthesis && speechSynthesis.getVoices()) || []; this.v = l.find(x => /ko[-_]KR/i.test(x.lang) && /google|yuna|female|sun-hi|heami|seoyeon/i.test(x.name)) || l.find(x => /^ko/i.test(x.lang)) || null; return this.v; },
+  unlock() { // 모바일은 사용자 터치 안에서 한 번 말을 시켜 둬야 이후 소리가 난다
+    try { if (this.unlocked || !window.speechSynthesis) return; this.unlocked = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ko-KR'; speechSynthesis.speak(u); speechSynthesis.getVoices(); } catch (e) {}
+  },
+  say(t) {
+    try {
+      if (!window.speechSynthesis || !Sfx.on) return;
+      const ss = speechSynthesis; if (ss.speaking || ss.pending) ss.cancel(); ss.resume();
+      const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR';
+      const v = this.pick(); if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = 1.0; u.pitch = 1.2; u.volume = 1;
+      this.keep.push(u); u.onend = u.onerror = () => { this.keep = this.keep.filter(x => x !== u); };
+      setTimeout(() => ss.speak(u), 30);
+    } catch (e) {}
+  },
   num(n) { return ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구', '십', '십일', '십이'][n] || String(n); }
 };
 try { window.speechSynthesis && (speechSynthesis.onvoiceschanged = () => { Voice.v = null; }); } catch (e) {}
@@ -3121,7 +3135,7 @@ async function takeTurn(p) {
       continue;
     }
     const d = [d6(), d6()]; S.dice = d;
-    await commit({ k: 'dice', d });
+    await commit({ k: 'dice', d, pid: p.id });
     const isD = d[0] === d[1], sum = d[0] + d[1];
     if (p.island > 0) {
       if (isD) { p.island = 0; await commit({ k: 'toast', text: '더블! 무인도 탈출!', tone: 'good' }); await walk(p, sum); await land(p); }
@@ -4412,7 +4426,7 @@ async function fxDice(f) {
   const r = Scene3D.screenOf('dice');
   sparkBurst(r.x, r.y, f.d[0] === f.d[1] ? 18 : 6);
   floatNum(r.x, r.y - 20, String(f.d[0] + f.d[1]), 'plus', f.d[0] === f.d[1] ? '더블!' : '');
-  if (Net.mode !== 'guest') Voice.say((f.d[0] === f.d[1] ? '더블! ' : '') + Voice.num(f.d[0] + f.d[1]));
+  if (Net.mode === 'local' || myIds.includes(f.pid)) Voice.say((f.d[0] === f.d[1] ? '더블! ' : '') + Voice.num(f.d[0] + f.d[1]));
   await sleep(f.d[0] === f.d[1] ? 1100 : 750);
 }
 /* 말 이동: 한 칸씩 콩콩 */
@@ -4474,7 +4488,8 @@ const CODE_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const genCode = () => Array.from({ length: 4 }, () => CODE_CH[rnd(CODE_CH.length)]).join('');
 let overDismissed = false;
 
-function firstGesture() { Sfx.unlock(); keepAwake(); }
+function firstGesture() { Sfx.unlock(); Voice.unlock(); keepAwake(); }
+addEventListener('pointerdown', () => Voice.unlock(), { once: true, capture: true });
 
 async function createRoom() {
   firstGesture(); Bgm.play();
