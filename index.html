@@ -287,6 +287,7 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .btn{position:relative}
 .btn.gold::before{content:"";position:absolute;left:8%;right:8%;top:4px;height:38%;border-radius:12px;background:linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,0));pointer-events:none}
 #stars{background:radial-gradient(1200px 700px at 80% -10%,#3d6fd6 0,transparent 60%),radial-gradient(900px 600px at -10% 110%,#5a2f9a 0,transparent 55%),#0b1a44}
+.bopt.sel{box-shadow:0 0 0 3px #ffb300;background:#fff6d8}
 
 </style>
 </head>
@@ -2759,7 +2760,8 @@ const SP = [
 const COLUMBIA = 32, ISLAND = 10, SPACE = 30, FUNDGET = 20;
 
 // 황금열쇠 30장
-const TAKEOVER_MULT = 5;   // 인수 비용 = 통행료 × 5
+const TAKEOVER_MULT = 5;
+const SELL_RATE = 0.7;   // 인수 비용 = 통행료 × 5
 const CARDS = [
   { t: '무인도 탈출권', d: '무인도에 갇혔을 때 바로 탈출할 수 있어요. 필요할 때까지 가지고 있어요.', f: 'esc', keep: 1, ic: 'ticket' },
   { t: '무인도 탈출권', d: '무인도에 갇혔을 때 바로 탈출할 수 있어요. 필요할 때까지 가지고 있어요.', f: 'esc', keep: 1, ic: 'ticket' },
@@ -2856,13 +2858,19 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) { } },
 };
 const myCid = store.get('bm_cid') || (() => { const id = 'p' + Math.random().toString(36).slice(2, 10); store.set('bm_cid', id); return id; })();
+/* 건물은 한 칸에 한 단계만: 1=별장1, 2=별장2, 3=빌딩, 4=호텔 (위 단계로만 업그레이드) */
+const lvOf = o => !o ? 0 : o.h ? 4 : o.b ? 3 : (o.v || 0);
+const lvCum = (sp, l) => l <= 0 ? 0 : l === 1 ? sp.cost[0] : l === 2 ? sp.cost[0] * 2 : l === 3 ? sp.cost[0] * 2 + sp.cost[1] : sp.cost[0] * 2 + sp.cost[1] + sp.cost[2];
+const lvToll = (sp, l) => l <= 0 ? 0 : l === 1 ? sp.toll[1] : l === 2 ? sp.toll[2] : l === 3 ? sp.toll[2] + sp.toll[3] : sp.toll[2] + sp.toll[3] + sp.toll[4];
+const LV_NAME = ['', '별장 1개', '별장 2개', '빌딩', '호텔'];
+const setLv = (o, l) => { o.v = l === 1 || l === 2 ? l : 0; o.b = l === 3 ? 1 : 0; o.h = l === 4 ? 1 : 0; };
 const tollOf = (i, own) => {
   const sp = SP[i], o = own[i]; if (!o) return 0;
   if (sp.t === 'spot') return sp.toll;
-  return sp.toll[0] + (o.v === 1 ? sp.toll[1] : o.v === 2 ? sp.toll[2] : 0) + (o.b ? sp.toll[3] : 0) + (o.h ? sp.toll[4] : 0);
+  return sp.toll[0] + lvToll(sp, lvOf(o));
 };
-const fullValue = (i, o) => { const sp = SP[i]; return sp.price + (sp.t === 'city' ? o.v * sp.cost[0] + o.b * sp.cost[1] + o.h * sp.cost[2] : 0); };
-const sellValue = (i, o) => Math.floor(fullValue(i, o) / 2 / 1000) * 1000;
+const fullValue = (i, o) => { const sp = SP[i]; return sp.price + (sp.t === 'city' ? lvCum(sp, lvOf(o)) : 0); };
+const sellValue = (i, o) => Math.floor(fullValue(i, o) * SELL_RATE / 1000) * 1000;
 const assetsOf = (p, own) => p.money + Object.entries(own).filter(([, o]) => o.o === p.id).reduce((a, [i, o]) => a + fullValue(+i, o), 0);
 const tileColor = i => { const sp = SP[i]; return sp.t === 'city' ? GC[sp.g] : sp.t === 'spot' ? '#3d4a6b' : '#888'; };
 
@@ -3266,6 +3274,20 @@ async function land(p) {
   }
 }
 
+async function buildOffer(p, i) {   // 건물 짓기/업그레이드: 한 가지 단계만 골라요
+  const sp = SP[i], o = S.own[i];
+  if (!o || o.o !== p.id || sp.t !== 'city' || lvOf(o) >= 4) return;
+  const L = lvOf(o), minCost = lvCum(sp, L + 1) - lvCum(sp, L);
+  if (p.money < minCost) return;
+  const a = await ask(p, { kind: 'build', i }, ['build', 'pass']);
+  if (a.type !== 'build') return;
+  const lv = a.lv | 0; if (lv <= L || lv > 4) return;
+  const cost = lvCum(sp, lv) - lvCum(sp, L);
+  if (cost > p.money) return;
+  p.money -= cost; await commit({ k: 'money', from: p.id, to: 'bank', amt: cost, label: '건설비' });
+  setLv(o, lv); await commit({ k: 'build', i, lv, v: o.v, b: o.b, h: o.h, pid: p.id });
+}
+
 async function landProp(p, i) {
   const sp = SP[i], o = S.own[i];
   if (!o) {
@@ -3273,20 +3295,11 @@ async function landProp(p, i) {
     if (a.type === 'buy' && p.money >= sp.price) {
       p.money -= sp.price; await commit({ k: 'money', from: p.id, to: 'bank', amt: sp.price, label: sp.n + ' 구입' });
       S.own[i] = { o: p.id, v: 0, b: 0, h: 0 }; await commit({ k: 'deed', pid: p.id, i });
+      await buildOffer(p, i);
     }
     return;
   }
-  if (o.o === p.id) {
-    if (sp.t !== 'city' || (o.v >= 2 && o.b && o.h)) return;
-    const a = await ask(p, { kind: 'build', i }, ['build', 'pass']);
-    if (a.type !== 'build') return;
-    const v = clamp(a.v | 0, 0, 2 - o.v), b = a.b && !o.b ? 1 : 0, h = a.h && !o.h ? 1 : 0;
-    const cost = v * sp.cost[0] + b * sp.cost[1] + h * sp.cost[2];
-    if (!cost || cost > p.money) return;
-    p.money -= cost; await commit({ k: 'money', from: p.id, to: 'bank', amt: cost, label: '건설비' });
-    o.v += v; o.b = o.b || b; o.h = o.h || h; await commit({ k: 'build', i, v, b, h, pid: p.id });
-    return;
-  }
+  if (o.o === p.id) { await buildOffer(p, i); return; }
   const owner = P(o.o); if (!owner || owner.out) return;
   const amt = tollOf(i, S.own);
   if (p.pass > 0) {
@@ -3295,7 +3308,8 @@ async function landProp(p, i) {
   }
   await commit({ k: 'toast', text: `${owner.name}의 땅! 통행료 ${won(amt)}`, tone: 'bad' });
   if (!await pay(p, owner, amt, '통행료') || p.out || S.phase !== 'play') return;
-  /* 인수: 통행료와 별도로 통행료의 5배를 내면 땅(건물 포함)을 가져와요 */
+  /* 인수: 통행료와 별도로 통행료의 5배를 내면 땅(건물 포함)을 가져와요. 호텔·건물 못 짓는 칸은 인수 불가 */
+  if (sp.t !== 'city' || lvOf(o) >= 4) return;
   const cost = amt * TAKEOVER_MULT;
   if (owner.out || p.money < cost) return;
   const a = await ask(p, { kind: 'takeover', i, cost, from: owner.id }, ['takeover', 'pass']);
@@ -3303,6 +3317,7 @@ async function landProp(p, i) {
   p.money -= cost; owner.money += cost;
   await commit({ k: 'money', from: p.id, to: owner.id, amt: cost, label: '인수' });
   S.own[i].o = p.id; await commit({ k: 'deed', pid: p.id, i, take: true, from: owner.id });
+  await buildOffer(p, i);   // 인수하고 바로 이어서 지을 수 있어요
 }
 
 /* 돈 내기: 부족하면 땅을 팔고, 그래도 안 되면 파산 */
@@ -3320,11 +3335,11 @@ async function raise(p, amt, to) {
     const mine = Object.keys(S.own).filter(i => S.own[i].o === p.id);
     const a = await ask(p, { kind: 'debt', amt, to: to === 'fund' ? '사회복지기금' : to === 'bank' ? '은행' : to.name, can: mine.length > 0 }, ['sell', 'bankrupt']);
     if (a.type === 'bankrupt') return false;
-    const i = String(a.i | 0), o = S.own[i];
-    if (!o || o.o !== p.id) continue;
-    const val = sellValue(+i, o); delete S.own[i];
-    await commit({ k: 'unDeed', pid: p.id, i: +i });
-    p.money += val; await commit({ k: 'money', from: 'bank', to: p.id, amt: val, label: SP[i].n + ' 매각' });
+    const want = [...new Set((Array.isArray(a.is) ? a.is : [a.i]).map(x => String(x | 0)))].filter(i => S.own[i] && S.own[i].o === p.id);
+    if (!want.length) continue;
+    let total = 0;
+    for (const i of want) { total += sellValue(+i, S.own[i]); delete S.own[i]; await commit({ k: 'unDeed', pid: p.id, i: +i }); }
+    p.money += total; await commit({ k: 'money', from: 'bank', to: p.id, amt: total, label: (want.length > 1 ? want.length + '곳' : SP[want[0]].n) + ' 매각' });
   }
 }
 async function bankrupt(p, to) {
@@ -4047,7 +4062,7 @@ const Scene3D = (() => {
       const sp = SP[i]; if (sp.t !== 'city' && sp.t !== 'spot') continue; const o = s.own[i], fr = frames[i], fl = flags[i];
       if (o) {
         const pl = s.players.find(x => x.id === o.o), col = '#' + new T.Color(pl ? pl.color : '#ffffff').convertSRGBToLinear().getHexString();   // 화면에서 옅어 보이지 않게 색 보정
-        fl.visible = true; fr.visible = false; fl.getObjectByName('pen').material.color.set(col);
+        fl.visible = !(o.v || o.b || o.h); fr.visible = false; fl.getObjectByName('pen').material.color.set(col);
         fl.scale.setScalar(1.3); fl.getObjectByName('pen').material.emissive.set(col);
         const sig = `${o.o}|${o.v}${o.b}${o.h}`; if (bsig[i] !== sig) { const prev = bsig[i] || ''; bsig[i] = sig; buildTile(i, o, col, prev && prev.split('|')[0] === o.o ? prev.split('|')[1] : ''); }
       } else if (bsig[i]) { bsig[i] = ''; fr.visible = fl.visible = false; if (blds[i]) { blds[i].forEach(b => scene.remove(b)); blds[i] = []; } }
@@ -4077,11 +4092,20 @@ const Scene3D = (() => {
   function buildTile(i, o, col, prev) {
     if (blds[i]) blds[i].forEach(b => scene.remove(b)); blds[i] = []; if (SP[i].t !== 'city') return;
     const t = TILE[i], hor = t.side === 'b' || t.side === 't', ox = -t.inner[0], oz = -t.inner[1], rot = Math.atan2(ox, oz);
-    const at = (u, v) => { const px = hor ? u : 0, pz = hor ? 0 : u; return new T.Vector3(t.x + px + t.inner[0] * v, TOP + .05, t.z + pz + t.inner[1] * v); };
-    const pv = prev ? [+prev[0], +prev[1], +prev[2]] : [0, 0, 0]; const add = (g, p, isNew) => { g.position.copy(p); g.rotation.y = rot; scene.add(g); blds[i].push(g); if (isNew) { g.scale.setScalar(.01); const t0 = g.userData; tw(650, pp => g.scale.setScalar(Math.max(.01, outBack(pp))), { delay: 60 }); dust(p, col); } };
-    for (let k = 0; k < o.v; k++) add(villa(col), at(k ? .26 : -.26, -.28), k >= pv[0] && prev !== '');
-    if (o.b) add(tower(col), at(-.24, .1), !pv[1] && prev !== '');
-    if (o.h) { const h = hotel(col); h.traverse(q => { if (q.userData.spin) spinners.push(q); }); add(h, at(.2, .12), !pv[2] && prev !== ''); }
+    const bo = (hor ? t.sz : t.sx) / 2 - .32 / 2 - .07;   // 색 띠 가운데 (건물은 색지 위에만)
+    const at = u => { const px = hor ? u : 0, pz = hor ? 0 : u; return new T.Vector3(t.x + px + t.inner[0] * bo, TOP + .05, t.z + pz + t.inner[1] * bo); };
+    const lv = o.h ? 4 : o.b ? 3 : o.v, plv = prev === '' ? -1 : (prev[2] === '1' ? 4 : prev[1] === '1' ? 3 : +prev[0]);
+    const add = (g, p, maxAcross, maxAlong) => {
+      g.rotation.y = rot; const bb = new T.Box3().setFromObject(g), sz = bb.getSize(new T.Vector3());
+      const across = hor ? sz.z : sz.x, along = hor ? sz.x : sz.z;   // 회전 후 띠 폭/길이 방향 크기
+      const sc = Math.min(1, maxAcross / Math.max(across, .01), maxAlong / Math.max(along, .01)); g.userData.sc = sc;
+      g.position.copy(p); g.scale.setScalar(sc); scene.add(g); blds[i].push(g);
+      if (plv !== -1 && lv !== plv) { g.scale.setScalar(.01); tw(650, pp => g.scale.setScalar(Math.max(.01, sc * outBack(pp))), { delay: 60 }); dust(p, col); }
+    };
+    if (lv === 1) add(villa(col), at(0), .27, .5);
+    else if (lv === 2) { add(villa(col), at(-.27), .27, .42); add(villa(col), at(.27), .27, .42); }
+    else if (lv === 3) add(tower(col), at(0), .27, .5);
+    else if (lv === 4) { const h = hotel(col); h.traverse(q => { if (q.userData.spin) spinners.push(q); }); add(h, at(0), .29, .55); }
   }
   function dust(p, col) {
     for (let k = 0; k < 14; k++) {
@@ -4144,7 +4168,7 @@ const Scene3D = (() => {
    ========================================================= */
 let view = null, Q = [], pumping = false, pendingSeq = -1;
 const shown = {};          // 화면에 표시 중인 돈
-let bsel = { v: 0, b: 0, h: 0, key: '' }, spaceSel = -1;
+let bsel = { lv: 0, key: '' }, spaceSel = -1, sellSel = { key: '', set: [] };
 let cardOpen = null;       // 열린 황금열쇠 카드 element
 let builtSig = {};
 
@@ -4313,24 +4337,23 @@ function renderAction(s) {
       break;
     }
     case 'build': {
-      const sp = SP[pr.i], o = s.own[pr.i], key = s.seq + ':' + pr.i;
-      if (bsel.key !== key) bsel = { v: 0, b: 0, h: 0, key };
-      const total = bsel.v * sp.cost[0] + bsel.b * sp.cost[1] + bsel.h * sp.cost[2];
-      const left = p.money - total;
-      const vMax = 2 - o.v;
-      h += `<div class="sub2"><b style="color:#1b1712;font-size:16px">${sp.n}</b>에 건물을 지을까요? (가진 돈 ${won(p.money)})</div><div class="bopts">
-        <div class="bopt">${BLD.v(p.color)}<div><b>별장</b> <small>${won(sp.cost[0])} · 지금 ${o.v}/2</small></div><div class="step"><button data-bs="v-" ${bsel.v <= 0 ? 'disabled' : ''}>−</button><span>${bsel.v}</span><button data-bs="v+" ${bsel.v >= vMax || left < sp.cost[0] ? 'disabled' : ''}>+</button></div><span></span></div>
-        <div class="bopt">${BLD.b(p.color)}<div><b>빌딩</b> <small>${won(sp.cost[1])}${o.b ? ' · 이미 있음' : ''}</small></div><span></span><button class="tog ${bsel.b ? 'on' : ''}" data-bs="b" ${o.b || (!bsel.b && left < sp.cost[1]) ? 'disabled' : ''} aria-label="빌딩"></button></div>
-        <div class="bopt">${BLD.h(p.color)}<div><b>호텔</b> <small>${won(sp.cost[2])}${o.h ? ' · 이미 있음' : ''}</small></div><span></span><button class="tog ${bsel.h ? 'on' : ''}" data-bs="h" ${o.h || (!bsel.h && left < sp.cost[2]) ? 'disabled' : ''} aria-label="호텔"></button></div>
-      </div><div class="total"><span>건설비</span><span>${won(total)}</span></div>
-      <div class="btns"><button class="btn" data-act="pass" ${dis}>다음에</button><button class="btn gold" data-act="build" ${total ? dis : 'disabled'}>짓기</button></div>`;
+      const sp = SP[pr.i], o = s.own[pr.i], key = s.seq + ':' + pr.i, L = lvOf(o);
+      if (bsel.key !== key) bsel = { lv: 0, key };
+      const opts = [1, 2, 3, 4].map(lv => {
+        const cost = lvCum(sp, lv) - lvCum(sp, L), icon = lv <= 2 ? BLD.v(p.color) : lv === 3 ? BLD.b(p.color) : BLD.h(p.color);
+        const dead = lv <= L, poor = !dead && cost > p.money, sel = bsel.lv === lv;
+        return `<div class="bopt${sel ? ' sel' : ''}" style="${dead ? 'opacity:.45' : ''}">${icon}<div><b>${LV_NAME[lv]}</b> <small>${dead ? (lv === L ? '지금 이 단계' : '이미 지남') : won(cost) + ' · 통행료 ' + won(sp.toll[0] + lvToll(sp, lv))}</small></div><span></span><button class="tog ${sel ? 'on' : ''}" data-bs="lv${lv}" ${dead || poor ? 'disabled' : ''} aria-label="${LV_NAME[lv]}"></button></div>`;
+      }).join('');
+      const total = bsel.lv ? lvCum(sp, bsel.lv) - lvCum(sp, L) : 0;
+      h += `<div class="sub2"><b style="color:#1b1712;font-size:16px">${sp.n}</b>에 ${L ? '건물을 업그레이드할까요?' : '건물을 지을까요?'} 한 가지만 고를 수 있어요 (가진 돈 ${won(p.money)})</div><div class="bopts">${opts}</div><div class="total"><span>건설비</span><span>${won(total)}</span></div>
+      <div class="btns"><button class="btn" data-act="pass" ${dis}>다음에</button><button class="btn gold" data-act="build" ${total ? dis : 'disabled'}>${bsel.lv ? LV_NAME[bsel.lv] + ' 짓기' : '짓기'}</button></div>`;
       break;
     }
     case 'usePass':
       h += `<div class="sub2">통행료 ${won(pr.amt)}를 내야 해요. 우대권을 쓸까요? (남은 우대권 ${p.pass}장)</div><div class="btns"><button class="btn" data-act="no" ${dis}>그냥 낼게요</button><button class="btn gold" data-act="yes" ${dis}>우대권 쓰기</button></div>`;
       break;
     case 'takeover': {
-      const sp = SP[pr.i], ow = VP(pr.from), o = s.own[pr.i], bl = o ? o.v + o.b + o.h : 0;
+      const sp = SP[pr.i], ow = VP(pr.from), o = s.own[pr.i], bl = lvOf(o);
       h += `<div><b style="font-size:18px">${sp.n} 땅을 인수할까요?</b><div class="sub2">통행료는 냈어요. 여기에 <b>${won(pr.cost)}</b>(통행료의 ${TAKEOVER_MULT}배)를 더 내면 ${ow ? esc(ow.name) : '주인'}의 땅${bl ? '과 건물' : ''}을 가져와요.</div></div>
         <div class="btns"><button class="btn" data-act="pass" ${dis}>안 할래요</button><button class="btn gold" data-act="takeover" ${p.money >= pr.cost ? dis : 'disabled'}>인수할래요</button></div>`;
       break;
@@ -4342,10 +4365,14 @@ function renderAction(s) {
       break;
     }
     case 'debt': {
-      const mine = Object.keys(s.own).filter(i => s.own[i].o === p.id);
-      h += `<div class="sub2" style="color:#b01e35">${esc(pr.to)}에 ${won(pr.amt)}를 내야 하는데 ${won(pr.amt - p.money)}이 모자라요. 땅을 반값에 팔아 돈을 마련하세요.</div>
-        <div class="sell-list">${mine.map(i => `<div class="sell-item"><i style="--g:${tileColor(+i)}"></i><span>${SP[i].n}${s.own[i].v + s.own[i].b + s.own[i].h ? ' (건물 포함)' : ''}</span><button class="btn small" data-act="sell" data-i="${i}" ${dis}>+${won(sellValue(+i, s.own[i]))}</button></div>`).join('')}</div>
-        <div class="btns one"><button class="btn red" data-act="bankrupt" ${dis}>파산하기</button></div>`;
+      const mine = Object.keys(s.own).filter(i => s.own[i].o === p.id), key = s.seq + ':debt';
+      if (sellSel.key !== key) sellSel = { key, set: [] };
+      sellSel.set = sellSel.set.filter(i => mine.includes(String(i)));
+      const got = sellSel.set.reduce((a, i) => a + sellValue(+i, s.own[i]), 0), need = pr.amt - p.money, ok = got >= need;
+      h += `<div class="sub2" style="color:#b01e35">${esc(pr.to)}에 ${won(pr.amt)}를 내야 하는데 ${won(need)}이 모자라요. 팔 땅을 여러 곳 골라 한 번에 팔 수 있어요. (산 값의 ${Math.round(SELL_RATE * 100)}%)</div>
+        <div class="sell-list">${mine.map(i => { const on = sellSel.set.includes(+i), o = s.own[i], L = lvOf(o); return `<div class="sell-item${on ? ' on' : ''}" data-sel="${i}" style="${on ? 'outline:3px solid #ffb300;background:#fff6d8' : ''};cursor:pointer"><i style="--g:${tileColor(+i)}"></i><span>${SP[i].n}${L ? ' (' + LV_NAME[L] + ')' : ''}</span><b>${on ? '✔ ' : ''}+${won(sellValue(+i, o))}</b></div>`; }).join('')}</div>
+        <div class="total"><span>선택 ${sellSel.set.length}곳 합계</span><span style="color:${ok ? '#1c8a3a' : '#b01e35'}">${won(got)}${ok ? ' · 충분해요' : ' · ' + won(need - got) + ' 더 필요'}</span></div>
+        <div class="btns"><button class="btn red" data-act="bankrupt" ${dis}>파산하기</button><button class="btn gold" data-act="sellsel" ${sellSel.set.length ? dis : 'disabled'}>선택한 땅 팔기</button></div>`;
       break;
     }
     case 'card': h += `<div class="sub2">황금열쇠 카드를 확인하세요</div>`; break;
@@ -4412,7 +4439,7 @@ function closeOverlay(sel) { const m = $(sel); m.classList.remove('on', 'show');
 function deedHTML(i, own) {
   const sp = SP[i], g = tileColor(i), o = own && own[i];
   let rows = '';
-  if (sp.t === 'city') rows = `<tr><td>대지료</td><td>${won(sp.toll[0])}</td></tr><tr><td>별장 1채</td><td>${won(sp.toll[1])}</td></tr><tr><td>별장 2채</td><td>${won(sp.toll[2])}</td></tr><tr><td>빌딩</td><td>${won(sp.toll[3])}</td></tr><tr><td>호텔</td><td>${won(sp.toll[4])}</td></tr>`;
+  if (sp.t === 'city') rows = `<tr><td>대지만</td><td>${won(sp.toll[0])}</td></tr>` + [1, 2, 3, 4].map(l => `<tr><td>${LV_NAME[l]}</td><td>${won(sp.toll[0] + lvToll(sp, l))}</td></tr>`).join('');
   else rows = `<tr><td>통행료</td><td>${won(sp.toll)}</td></tr><tr><td colspan="2" style="text-align:center;color:#7d6a45">건물을 지을 수 없는 특수 지역</td></tr>`;
   return `<div class="face front"><div class="hd" style="--g:${g}"><small>토지 증서</small><b>${sp.n}</b></div><table>${rows}</table>
     <div class="pr">땅값 ${won(sp.price)}${sp.t === 'city' ? `<small style="font-weight:700;color:#7d6a45">건설비 별장 ${won(sp.cost[0], false)} · 빌딩 ${won(sp.cost[1], false)} · 호텔 ${won(sp.cost[2], false)}</small>` : ''}</div><div class="stamp">구입!</div></div>
@@ -4423,7 +4450,7 @@ function showTileInfo(i) {
   if (sp.t === 'city' || sp.t === 'spot') {
     const o = s.own[i], p = o && VP(o.o);
     h = `<div class="deed" style="--g:${tileColor(i)}">${deedHTML(i)}</div>` +
-      (p ? `<p style="text-align:center;font-weight:900">주인: ${esc(p.name)}${sp.t === 'city' ? ` · 별장 ${o.v} · 빌딩 ${o.b} · 호텔 ${o.h}` : ''}<br>지금 통행료 <span style="color:#b01e35">${won(tollOf(i, s.own))}</span></p>` : '<p style="text-align:center;font-weight:700">아직 주인이 없어요</p>');
+      (p ? `<p style="text-align:center;font-weight:900">주인: ${esc(p.name)}${sp.t === 'city' ? ` · ${lvOf(o) ? LV_NAME[lvOf(o)] : '건물 없음'}` : ''}<br>지금 통행료 <span style="color:#b01e35">${won(tollOf(i, s.own))}</span></p>` : '<p style="text-align:center;font-weight:700">아직 주인이 없어요</p>');
   } else {
     const info = { start: ['출발', '지나가거나 도착하면 월급 20만원을 받아요.'], key: ['황금열쇠', '카드를 한 장 뽑아 적힌 대로 해요.'], island: ['무인도', '도착하면 3턴 동안 갇혀요. 더블이 나오거나 탈출권을 쓰면 바로 나와요.'], fundGet: ['사회복지기금 접수처', `도착하면 모인 기금 ${won(s.fund)}을 모두 받아요.`], fundPay: ['사회복지기금', '도착하면 15만원을 기금으로 내요.'], space: ['우주여행', '도착하면 다음 차례에 원하는 칸으로 날아가요. 컬럼비아호 주인이 있으면 탑승료 20만원을 내요.'] }[sp.t];
     h = `<h3>${info[0]}</h3><p>${info[1]}</p>`;
@@ -4435,14 +4462,14 @@ function showPlayerInfo(pid) {
   const mine = Object.keys(s.own).filter(i => s.own[i].o === pid).map(Number).sort((a, b) => a - b);
   openModal(`<h3 style="display:flex;align-items:center;gap:10px">${pawnSVG(p.color)}<span>${esc(p.name)}</span></h3>
     <table class="ptable"><tr><td>가진 돈</td><td>${won(p.money)}</td></tr><tr><td>총 자산</td><td>${won(assetsOf(p, s.own))}</td></tr>
-    ${mine.map(i => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${tileColor(i)}"></span> ${SP[i].n} ${SP[i].t === 'city' ? `<small>별장${s.own[i].v} 빌딩${s.own[i].b} 호텔${s.own[i].h}</small>` : ''}</td><td>통행료 ${won(tollOf(i, s.own))}</td></tr>`).join('') || '<tr><td colspan="2">아직 땅이 없어요</td></tr>'}</table>
+    ${mine.map(i => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${tileColor(i)}"></span> ${SP[i].n} ${SP[i].t === 'city' ? `<small>${lvOf(s.own[i]) ? LV_NAME[lvOf(s.own[i])] : '땅만'}</small>` : ''}</td><td>통행료 ${won(tollOf(i, s.own))}</td></tr>`).join('') || '<tr><td colspan="2">아직 땅이 없어요</td></tr>'}</table>
     ${p.esc || p.pass ? `<p>보관 카드: ${p.esc ? '무인도 탈출권 ' + p.esc + '장 ' : ''}${p.pass ? '우대권 ' + p.pass + '장' : ''}</p>` : ''}`);
 }
 const RULES = `<div class="rules"><h3>원조 부루마불 규칙</h3>
 <h4>시작</h4><p>은행에서 시작 자금을 받아요 (3·4명은 293만원, 2명은 586만원). 순서는 무작위로 정해요.</p>
 <h4>주사위</h4><p>주사위 2개를 굴려 나온 합만큼 앞으로 가요. 더블이면 한 번 더! 더블이 3번 연속이면 무인도로 가요.</p>
-<h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 다음 다시 자기 땅에 멈추면 별장(최대 2채)·빌딩·호텔을 지을 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
-<h4>통행료</h4><p>남의 땅에 멈추면 대지료에 별장·빌딩·호텔 통행료를 모두 더해서 내요. 돈이 모자라면 땅을 은행에 반값에 팔아야 하고, 그래도 안 되면 파산이에요.</p>
+<h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 직후나 다시 자기 땅에 멈췄을 때 건물을 지어요. 건물은 별장 1개 → 별장 2개 → 빌딩 → 호텔 중 한 가지 단계만 골라 짓고, 나중에 위 단계로 업그레이드할 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
+<h4>통행료</h4><p>남의 땅에 멈추면 통행료를 내요. 통행료와 별도로 통행료의 5배를 내면 그 땅을 인수하고 바로 건물을 지을 수 있어요(호텔과 특수 지역은 인수 불가). 돈이 모자라면 땅을 여러 곳 골라 은행에 산 값의 70%로 한 번에 팔 수 있고, 그래도 안 되면 파산이에요.</p>
 <h4>특수 칸</h4><p>출발: 지나가면 월급 20만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
 <h4>승리</h4><p>다른 사람이 모두 파산하면 승리! 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
 function showMenu() {
@@ -4736,7 +4763,7 @@ function goHome() {
 
 /* ---------- click delegation ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('button,[data-close],.pc'); if (!t) return;
+  const t = e.target.closest('button,[data-close],.pc,[data-sel]'); if (!t) return;
   Sfx.unlock();
   if (t.matches('[data-close]')) { closeModal(); return; }
   if (t.dataset.back !== undefined) { goHome(); return; }
@@ -4747,14 +4774,15 @@ document.addEventListener('click', e => {
     if (t.disabled) return;
     if (act === 'buy') Sfx.coin();
     if (act === 'spacego') { sendAct({ type: 'space', to: spaceSel }); spaceSel = -1; return; }
-    if (act === 'build') { sendAct({ type: 'build', v: bsel.v, b: bsel.b, h: bsel.h }); return; }
-    if (act === 'sell') { sendAct({ type: 'sell', i: +t.dataset.i }); return; }
+    if (act === 'build') { sendAct({ type: 'build', lv: bsel.lv }); return; }
+    if (act === 'sellsel') { sendAct({ type: 'sell', is: sellSel.set.slice() }); sellSel = { key: '', set: [] }; return; }
     if (act === 'bankrupt') { openModal(`<h3>정말 파산할까요?</h3><p>가진 돈은 모두 넘어가고 땅은 은행으로 돌아가요.</p><div class="menu"><button class="btn red" data-m="bankrupt">파산하기</button><button class="btn" data-close>취소</button></div>`); return; }
     sendAct({ type: act }); return;
   }
+  if (t.dataset.sel !== undefined) { const i = +t.dataset.sel, k = sellSel.set.indexOf(i); if (k >= 0) sellSel.set.splice(k, 1); else sellSel.set.push(i); Sfx.hop(); renderAction(view); return; }
   if (t.dataset.bs) {
     const k = t.dataset.bs;
-    if (k === 'v+') bsel.v++; else if (k === 'v-') bsel.v = Math.max(0, bsel.v - 1); else bsel[k] = bsel[k] ? 0 : 1;
+    bsel.lv = bsel.lv === +k.slice(2) ? 0 : +k.slice(2);
     Sfx.hop(); renderAction(view); return;
   }
   if (t.dataset.m) {
@@ -4799,7 +4827,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, CARDS, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -4817,7 +4845,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-1240';
+const BUILD = '1221-1316';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
