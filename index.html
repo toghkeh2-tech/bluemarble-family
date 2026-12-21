@@ -2722,7 +2722,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-1919"></script>
+<script src="data.js?v=1221-1940"></script>
+<script src="data2.js?v=1221-1940"></script>
 <script>
 (() => {
 'use strict';
@@ -4766,7 +4767,7 @@ async function fxMono(f) {
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
   Sfx.fanfare(); launchConfetti();
   if (!(Voice.line(f.kind === 'tour' ? (mineWin ? 'monoTour' : 'monoTourOther') : (mineWin ? 'monoLine' : 'monoLineOther')))) Voice.line(mineWin ? 'win' : 'bankruptOther');
-  await sleep(3600); el.classList.remove('on'); setTimeout(() => el.remove(), 500);
+  await sleep(6200); el.classList.remove('on'); setTimeout(() => el.remove(), 500);
 }
 
 /* =========================================================
@@ -4948,7 +4949,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-1919';
+const BUILD = '1221-1940';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
