@@ -305,6 +305,19 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 
 .pc .ex .gp{white-space:nowrap;font-size:9.5px;font-weight:800}.pc .ex .gp.up{color:#c0392b}.pc .ex .gp.dn{color:#1f6fd6}.pc .ex .gp.me{color:#8a7a52}
 
+.tpick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 10px}
+.tpick button{height:54px;border-radius:14px;border:3px solid #fff;font-weight:900;font-size:22px;color:#fff;background:var(--c);box-shadow:0 3px 0 rgba(0,0,0,.25);opacity:.75}
+.tpick button.on{opacity:1;outline:4px solid #ffc928;transform:translateY(-2px)}
+.tgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;list-style:none;padding:0;margin:8px 0}
+.tgrid li{background:#fff;border-radius:14px;padding:6px 8px;border-left:8px solid var(--c);font-size:13px;color:#1b1712;min-height:44px}
+.tgrid li b{display:block;font-size:15px}.tgrid li small{opacity:.7;word-break:keep-all}
+.players.team{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px}
+.players.team .pc{padding:3px 4px;border-radius:12px;column-gap:3px}
+.players.team .pc .pawn{width:24px;height:32px;margin:-4px 0 -2px -1px}
+.players.team .pc .nm{font-size:11px}.players.team .pc .mn{font-size:clamp(11px,3.4vw,15px)}
+.players.team .pc .deeds,.players.team .pc .ex .pv,.players.team .pc .ex .bl,.players.team .pc .ex .gp{display:none}
+.players.team .pc .ex{font-size:9px}
+
 </style>
 </head>
 <body>
@@ -319,6 +332,7 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
   </div>
   <div class="home-actions">
     <button class="btn big gold" id="btnCreate">방 만들기</button>
+    <button class="btn big" id="btnCreateTeam" style="background:#fff;color:#1b1712">교실 모둠전 방 만들기 (최대 30명)</button>
     <div class="row2">
       <input id="joinCode" maxlength="4" placeholder="방 코드 4자리" autocomplete="off" autocapitalize="characters">
       <button class="btn" id="btnJoinCode">참가</button>
@@ -346,7 +360,7 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
     <input id="hostName" maxlength="8" placeholder="내 이름 (예: 아빠)">
     <button class="btn gold" id="btnHostJoin">나도 참가하기</button>
   </div>
-  <h3 class="sub">참가자 <span id="hostCount">0</span>/4</h3>
+  <h3 class="sub"><span id="hostCountLbl">참가자</span> <span id="hostCount">0</span>/<span id="hostMax">4</span></h3>
   <ul class="plist" id="hostPlayers"></ul>
   <label class="opt">시작 자금
     <select id="startMoney">
@@ -368,6 +382,7 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
   <p class="room-lbl">방 <b id="guestCode">----</b></p>
   <div id="guestForm">
     <input id="guestName" maxlength="8" placeholder="내 이름 (예: 엄마)">
+    <div id="teamPick" hidden><p class="hint" style="margin:8px 0 4px">우리 모둠을 골라요</p><div class="tpick" id="tpickBtns"></div></div>
     <button class="btn big gold" id="btnGuestJoin">참가하기</button>
   </div>
   <div id="guestWait" hidden>
@@ -2730,8 +2745,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2142"></script>
-<script src="data2.js?v=1221-2142"></script>
+<script src="data.js?v=1221-2207"></script>
+<script src="data2.js?v=1221-2207"></script>
 <script>
 (() => {
 'use strict';
@@ -2739,7 +2754,7 @@ var qrcode = function() {
    부루마불 — 원조(씨앗사) 규칙 데이터
    ========================================================= */
 const K = 1000;
-const MAX_ROUND = 40, PRIZE_MULT = 10, REPAIR_MULT = 10;
+const COLUMBIA_EXTRA = 4, MAX_ROUND = 40, PRIZE_MULT = 10, REPAIR_MULT = 10;
 const SALARY = 800000;      // 출발 통과 월급 80만원
 const FUNDPAY = 150000;     // 사회복지기금 납부 15만원
 const SPACEFEE = 200000;    // 우주여행 컬럼비아호 탑승료 20만원
@@ -2749,7 +2764,8 @@ const YT_ID = 'vz2qEU7ZZRE';
 
 // 지역 색 (값이 오를수록 진해짐)
 const GC = ['#e6a817', '#ef6c1a', '#e0405a', '#9b4dd6', '#1f9e5e', '#1a8fd3', '#2a55c9', '#b01e35'];
-const PCOL = ['#e5383b', '#2b6cff', '#21a85a', '#ffb000'];
+const PCOL = ['#e5383b', '#2b6cff', '#21a85a', '#ffb000', '#9b4dca', '#ff7f2a', '#17b8c8', '#ec4899'];
+const TEAM_LETTERS = 'ABCDEFGH', TEAM_MAX = 30;
 const PNAME_COL = ['빨강', '파랑', '초록', '노랑'];
 
 const C = (n, g, d, sn) => ({ n, sn: sn || n, t: 'city', g, price: d[0] * K, cost: [d[1] * K, d[2] * K, d[3] * K], toll: d.slice(4).map(x => x * K) });
@@ -2813,7 +2829,7 @@ const CARDS = [
   { t: '뒤로 세 칸', d: '길을 잃었어요. 뒤로 세 칸 이동해요.', f: 'back', n: 3, ic: 'back' },
   { t: '반액 대매출', d: '가진 땅 중 가장 비싼 곳을 은행에 반값에 팔아요.', f: 'half', ic: 'house' },
   { t: '세금 납부', d: '1등의 책임! 총 자산의 10%를 세금으로 내요.', f: 'tax', ic: 'coin' },
-  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 나보다 자산이 많은 사람에게서 총 자산의 일부를 받아내요.', f: 'comeback', ic: 'medal' }
+  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 총 자산 1등은 절대 못 받아요. 받는 돈은 나보다 총 자산(돈+땅+건물)이 많은 사람에게서만 가져와요. [개인전] 순위가 아래쪽 절반일 때만 가능. 나보다 부자가 1명이면 그 사람 자산의 30%, 2명이면 각각 20%, 3명이면 각각 15%. 가장 부자와 300만원 이상 차이 나면 50%, 상대 평균의 75% 미만이면 5% 확률로 나와요. [모둠전] 4등 이하 모둠만 가능. 나보다 순위가 높은 모든 모둠의 총 자산 15%씩을 받아요.', f: 'comeback', ic: 'medal' }
 ];
 
 /* ---------- icons (inline SVG) ---------- */
@@ -2847,7 +2863,7 @@ const BLD = {
   h: c => `<svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="19" fill="${c}" stroke="#1b1712" stroke-width="1.5"/><path d="M1 4l11-3 11 3" fill="${c}" stroke="#1b1712" stroke-width="1.5"/><text x="12" y="19" text-anchor="middle" font-family="Black Han Sans" font-size="12" fill="#fff">H</text></svg>`,
 };
 const pawnSVG = (c, cls = '') => {
-  const k = Math.max(0, PCOL.indexOf(c)), S = '#1b1712', SK = '#ffdcbc';
+  const k = Math.max(0, PCOL.indexOf(c)) % 4, S = '#1b1712', SK = '#ffdcbc';
   const body = `<path d="M9 52q0-9 11-9t11 9z" fill="${c}" stroke="${S}" stroke-width="2"/>`;
   const face = `<ellipse cx="20" cy="29" rx="13.5" ry="13" fill="${SK}" stroke="${S}" stroke-width="2.2"/><ellipse cx="9.6" cy="33" rx="2.8" ry="1.9" fill="#ff9fb5" opacity=".8"/><ellipse cx="30.4" cy="33" rx="2.8" ry="1.9" fill="#ff9fb5" opacity=".8"/><path d="M17 35.5q3 2.6 6 0" fill="none" stroke="${S}" stroke-width="1.7" stroke-linecap="round"/>`;
   const eyes = (patch) => `<ellipse cx="14.3" cy="29.5" rx="2.2" ry="3" fill="${S}"/><circle cx="15" cy="28.4" r=".9" fill="#fff"/>` + (patch ? `<ellipse cx="25.7" cy="29.5" rx="4" ry="3.6" fill="${S}"/><path d="M12 22L33 33" stroke="${S}" stroke-width="1.4"/>` : `<ellipse cx="25.7" cy="29.5" rx="2.2" ry="3" fill="${S}"/><circle cx="26.4" cy="28.4" r=".9" fill="#fff"/>`);
@@ -3108,7 +3124,7 @@ const Net = {
     if (this.conn && this.conn.open) return;
     if (!this.peer || this.peer.disconnected) { this._retry(); return; }
     const c = this.peer.connect(PFX + this.code, { reliable: true, serialization: 'json' });
-    c.on('open', () => { this.conn = c; clearTimeout(this.retryT); this.retryT = null; this.status(''); showReconnect(false); c.send({ t: 'hello', cid: myCid, name: guestName }); });
+    c.on('open', () => { this.conn = c; clearTimeout(this.retryT); this.retryT = null; this.status(''); showReconnect(false); c.send({ t: 'hello', cid: myCid, name: guestName, team: guestTeam }); });
     c.on('data', m => { try { guestRecv(m); } catch (e) { console.error(e); } });
     c.on('close', () => { if (this.conn === c) { this.conn = null; showReconnect(true, '방장과 다시 연결 중…'); this._retry(); } });
     c.on('error', () => { if (this.conn === c) this.conn = null; this._retry(); });
@@ -3130,9 +3146,9 @@ function showReconnect(on, msg) { const r = $('#reconnect'); r.classList.toggle(
    ========================================================= */
 let S = null, running = false, waiter = null;
 let myIds = [];          // 이 기기에서 조작하는 플레이어 id
-let guestName = '';
+let guestName = '', guestTeam = '';
 
-function newState(code) { return { v: 1, code, phase: 'lobby', players: [], order: [], turn: 0, own: {}, fund: 0, deck: [], prompt: null, dice: [3, 4], seq: 0, startMoney: 'auto', rank: null, round: 1 }; }
+function newState(code) { return { v: 1, code, phase: 'lobby', players: [], order: [], turn: 0, own: {}, fund: 0, deck: [], prompt: null, dice: [3, 4], seq: 0, startMoney: 'auto', rank: null, round: 1, team: false, members: [] }; }
 const P = id => S.players.find(p => p.id === id);
 const cur = () => P(S.order[S.turn]);
 function persist() { if (Net.mode === 'host' || Net.mode === 'local') store.set('bm_save', { mode: Net.mode, S, myIds, t: Date.now() }); }
@@ -3154,6 +3170,7 @@ function waitAct(pid, kinds, timeout) {
 }
 function authorized(from, pid) {
   if (Net.mode === 'local') return true;
+  if (S.team) { if (Net.mode === 'host' && from === myCid) return true; const tp = P(pid); return !!tp && tp.rep === from; }   // 모둠전: 지금 차례인 모둠원(또는 교사 방장)만
   if (from === pid) return true;
   const p = P(pid);
   return from === myCid && Net.mode === 'host' && p && !p.online; // 방장은 연결 끊긴 사람 대신 진행 가능
@@ -3177,6 +3194,17 @@ function hostRecv(conn, m) {
     const cid = String(m.cid || '').slice(0, 20), name = String(m.name || '').trim().slice(0, 8) || '손님';
     if (!cid) return;
     conn.cid = cid; Net.conns.set(cid, conn);
+    if (S.team) {
+      const tl = TEAM_LETTERS.includes(m.team) ? m.team : '';
+      let mem = S.members.find(x => x.id === cid);
+      if (!mem) {
+        if (S.phase !== 'lobby') { conn.send({ t: 'deny', msg: '이미 게임이 시작됐어요' }); return; }
+        if (S.members.length >= TEAM_MAX) { conn.send({ t: 'deny', msg: `방이 꽉 찼어요 (최대 ${TEAM_MAX}명)` }); return; }
+        if (!tl) { conn.send({ t: 'deny', msg: '모둠(A~H)을 골라 주세요' }); return; }
+        mem = { id: cid, name, team: tl, num: 0, online: true, join: (S.members.reduce((a, x) => Math.max(a, x.join), -1)) + 1 }; S.members.push(mem);
+      } else { mem.online = true; if (S.phase === 'lobby') { mem.name = name; if (tl) mem.team = tl; } }
+      teamSync(); conn.send({ t: 'welcome', pid: cid }); commit(); return;
+    }
     let p = P(cid);
     if (!p) {
       if (S.phase !== 'lobby') { conn.send({ t: 'deny', msg: '이미 게임이 시작됐어요' }); return; }
@@ -3192,6 +3220,7 @@ function hostRecv(conn, m) {
 function hostDrop(c) {
   if (!c.cid || Net.conns.get(c.cid) !== c) return;
   Net.conns.delete(c.cid);
+  if (S.team) { const mem = S.members.find(x => x.id === c.cid); if (!mem) return; if (S.phase === 'lobby') S.members = S.members.filter(x => x !== mem); else mem.online = false; teamSync(); commit(); return; }
   const p = P(c.cid); if (!p) return;
   if (S.phase === 'lobby') S.players = S.players.filter(x => x.id !== c.cid), recolor();
   else p.online = false;
@@ -3201,15 +3230,33 @@ function addPlayer(id, name) {
   const p = { id, name, color: '', money: 0, pos: 0, island: 0, space: false, spaceFree: false, esc: 0, pass: 0, out: false, online: true };
   S.players.push(p); recolor(); return p;
 }
+/* 모둠전: 모둠별 번호 매기기 + 모둠 접속 상태 */
+function teamSync() {
+  TEAM_LETTERS.split('').forEach(l => S.members.filter(m => m.team === l).sort((a, b) => a.join - b.join).forEach((m, i) => m.num = i + 1));
+  S.players.forEach(p => { if (p.letter) p.online = S.members.some(m => m.team === p.letter && m.online); });
+}
+async function pickRep(p) {   // 모둠 안에서 번호 순서대로 돌아가며 주사위를 굴려요 (A1~H1, A2~H2, …)
+  const ms = S.members.filter(m => m.team === p.letter).sort((a, b) => a.num - b.num); if (!ms.length) return;
+  let m = null;
+  for (let k = 0; k < ms.length; k++) { const c = ms[(p.next + k) % ms.length]; if (c.online) { m = c; p.next = (p.next + k + 1) % ms.length; break; } }
+  if (!m) { m = ms[p.next % ms.length]; p.next = (p.next + 1) % ms.length; }
+  p.rep = m.id;
+  await commit({ k: 'toast', text: `${p.letter}${m.num} ${m.name} 차례!`, tone: 'good' });
+}
 function recolor() { S.players.forEach((p, i) => p.color = PCOL[i]); }
 
 /* ---------- game flow ---------- */
 async function startGame() {
+  if (S.team) {
+    const ls = TEAM_LETTERS.split('').filter(l => S.members.some(m => m.team === l)); if (ls.length < 2) return;
+    S.players = ls.map(l => ({ id: 'T' + l, letter: l, name: l + '조', color: PCOL[TEAM_LETTERS.indexOf(l)], money: 0, pos: 0, island: 0, space: false, spaceFree: false, esc: 0, pass: 0, out: false, online: true, next: 0, rep: null }));
+    teamSync();
+  }
   const n = S.players.length; if (n < 2) return;
   const sm = S.startMoney === 'auto' ? (n === 2 ? 5860000 : 2930000) : +S.startMoney;
-  S.phase = 'play'; S.order = shuffle(S.players.map(p => p.id)); S.turn = 0; S.own = {}; S.fund = 0; S.round = 1; S.winner = null; S.winKind = ''; S.winLine = '';
-  S.deck = shuffle(CARDS.map((_, i) => i));
-  S.players.forEach(p => Object.assign(p, { money: 0, pos: 0, island: 0, space: false, spaceFree: false, esc: 0, pass: 0, out: false }));
+  S.phase = 'play'; S.order = S.team ? S.players.map(p => p.id) : shuffle(S.players.map(p => p.id)); S.turn = 0; S.own = {}; S.fund = 0; S.round = 1; S.winner = null; S.winKind = ''; S.winLine = '';
+  S.deck = makeDeck();
+  S.players.forEach(p => Object.assign(p, { money: 0, pos: 0, island: 0, space: false, spaceFree: false, esc: 0, pass: 0, out: false, next: 0, rep: null }));
   await commit();
   await commit({ k: 'order' });
   for (const id of S.order) { const p = P(id); p.money = sm; await commit({ k: 'money', from: 'bank', to: id, amt: sm, label: '시작 자금' }); }
@@ -3221,7 +3268,8 @@ async function gameLoop() {
   try {
     while (S.phase === 'play') {
       const p = cur();
-      if (p && !p.out) await takeTurn(p);
+      if (p && !p.out) { if (S.team) await pickRep(p); await takeTurn(p); }
+      if (S.phase === 'play' && S.players.filter(x => !x.out).length <= 1) await endGame();   // 마지막 한 명만 남으면 반드시 종료+순위
       if (S.phase !== 'play') break;
       let guard = 0;
       do { S.turn = (S.turn + 1) % S.order.length; if (S.turn === 0) S.round++; } while (P(S.order[S.turn]).out && ++guard < 10);
@@ -3386,7 +3434,7 @@ async function bankrupt(p, to) {
   p.out = true; p.island = 0; p.space = false;
   await commit({ k: 'toast', text: `${p.name} 파산!`, tone: 'bad', big: 1 });
   const alive = S.players.filter(x => !x.out);
-  if (alive.length <= 1) await endGame();
+  if (alive.length <= 1) { S.winner = alive[0] ? alive[0].id : null; S.winKind = 'last'; await endGame(); }
 }
 
 /* ---------- 독점 승리: 한 라인(관광지 포함) 전부, 또는 관광지 전부 ---------- */
@@ -3422,8 +3470,15 @@ async function endGame() {
 }
 
 /* ---------- 황금열쇠 ---------- */
+/* 역전/세금 카드는 덱에 안 넣고(조건부로만 등장), 컬럼비아호 카드는 5배로 넣어요 */
+function makeDeck() {
+  const ids = CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback' && CARDS[i].f !== 'tax');
+  const col = CARDS.findIndex(c => c.f === 'go' && c.to === COLUMBIA);
+  if (col >= 0) for (let k = 0; k < COLUMBIA_EXTRA; k++) ids.push(col);
+  return shuffle(ids);
+}
 async function drawKey(p) {
-  if (!S.deck.length) S.deck = shuffle(CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback' && CARDS[i].f !== 'tax'));
+  if (!S.deck.length) S.deck = makeDeck();
   const CB = CARDS.findIndex(x => x.f === 'comeback');
   const TX = CARDS.findIndex(x => x.f === 'tax');
   const id = (Math.random() < comebackRate(p)) ? CB : (isLeader(p) && Math.random() < TAX_RATE) ? TX : S.deck.shift(), c = CARDS[id];
@@ -3442,17 +3497,17 @@ function isLeader(p) {
   const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return false;
   const mine = assetsOf(p, S.own); return others.every(x => assetsOf(x, S.own) <= mine);
 }
-const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.40, COMEBACK_GAP = 3000000;
+const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.50, COMEBACK_GAP = 3000000;
 /* 평균 이상이면 0%. 평균 미만 중 가장 부자와 300만원 이상 차이면 40%, 상대 평균의 75% 미만이면 5% */
 function comebackRate(p) {
   const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return 0;
   const mine = assetsOf(p, S.own), as = others.map(x => assetsOf(x, S.own));
-  const avg = as.reduce((a, x) => a + x, 0) / as.length, top = Math.max(...as);
-  const richer = as.filter(x => x > mine).length, n = as.length + 1;
-  if (richer < n / 2) return 0;                                // 상위권(1등 포함)은 절대 안 나옴
-  if (mine >= avg) return 0;                                   // 평균 이상이면 절대 안 나옴 (이기고 있는 쪽 제외)
+  const richer = as.filter(x => as && x > mine).length, n = as.length + 1, top = Math.max(...as);
+  if (S.team) { if (richer < 3) return 0; }                       // 모둠전: 4등 이하만
+  else if (richer < n / 2) return 0;                              // 일반: 상위권(1등 포함)은 절대 안 나옴
   if (top - mine >= COMEBACK_GAP) return COMEBACK_BIG_RATE;
-  return isBehind(p) ? COMEBACK_RATE : 0;
+  const avg = as.reduce((a, x) => a + x, 0) / as.length;
+  return mine < avg * 0.75 ? COMEBACK_RATE : 0;
 }
 /* 불리한 쪽: 상대들의 평균 자산(현금+부동산)의 75%에도 못 미칠 때 */
 function isBehind(p) {
@@ -3472,7 +3527,7 @@ async function applyCard(p, c) {
       await commit({ k: 'toast', text: '역전 찬스! 나보다 부자인 사람 총 자산의 일부를 받아요', tone: 'good', big: 1 });
       const myA = assetsOf(p, S.own);   // 나보다 자산이 많은 사람에게서만 받아요
       const richer = S.players.filter(o => o !== p && !o.out && assetsOf(o, S.own) > myA);
-      const pct = richer.length >= 3 ? 0.15 : richer.length === 2 ? 0.20 : 0.30;   // 1명 30%, 2명 20%씩, 3명 15%씩
+      const pct = S.team ? 0.15 : richer.length >= 3 ? 0.15 : richer.length === 2 ? 0.20 : 0.30;   // 일반: 1명 30%, 2명 20%씩, 3명 15%씩 / 모둠전: 위 모둠 전부 15%씩
       for (const o of richer) {
         if (p.out || S.phase !== 'play') break;
         const amt = Math.floor(assetsOf(o, S.own) * pct / 1000) * 1000; if (amt <= 0) continue;
@@ -4049,7 +4104,7 @@ const Scene3D = (() => {
   const tw = (dur, fn, o = {}) => new Promise(res => { anims.push({ t0: performance.now() + (o.delay || 0), dur: RMo ? Math.min(dur, 120) : dur, fn, end: res, c2: false }); });
   function slotPos(s, pid) {
     const p = s.players.find(x => x.id === pid), grp = s.order.map(id => s.players.find(q => q.id === id)).filter(q => q && !q.out && q.pos === p.pos), n = grp.length, k = Math.max(0, grp.findIndex(q => q.id === pid));
-    const o = [[[0, .05]], [[-.25, .1], [.25, .1]], [[-.26, -.12], [.26, -.12], [0, .3]], [[-.26, -.18], [.26, -.18], [-.26, .26], [.26, .26]]][Math.min(n, 4) - 1][k] || [0, 0];
+    const o = n <= 4 ? ([[[0, .05]], [[-.25, .1], [.25, .1]], [[-.26, -.12], [.26, -.12], [0, .3]], [[-.26, -.18], [.26, -.18], [-.26, .26], [.26, .26]]][n - 1][k] || [0, 0]) : [(k % 3 - 1) * .3, ((k / 3 | 0) - (Math.ceil(n / 3) - 1) / 2) * .3];
     const t = TILE[p.pos]; const sc = t.side === 'c' ? 1.3 : 1; return new T.Vector3(t.x + o[0] * sc, TOP, t.z + o[1] * sc);
   }
   function setCam() {
@@ -4211,7 +4266,14 @@ const Scene3D = (() => {
         const idx = new Uint16Array(raw.buffer.slice(raw.byteOffset + off, raw.byteOffset + off + nt * 6));
         const pos = new Float32Array(nv * 3);
         for (let k = 0; k < nv; k++) for (let c = 0; c < 3; c++) pos[k * 3 + c] = d.mn[c] + q[k * 3 + c] / 65535 * (d.mx[c] - d.mn[c]);
-        const cols = [0, 1, 2, 3].map(ci => { const a = new Float32Array(nv * 3); for (let k = 0; k < nv; k++) for (let c = 0; c < 3; c++) a[k * 3 + c] = d.pal[pal[k]][ci * 3 + c]; return a; });
+        const HUE = [0, 0, 0, 0, 280, 25, 185, 330];   // 5~8번째 모둠 색(보라·주황·청록·분홍)은 기존 색의 밝기/채도에 색상만 돌려서 만들어요
+        const hue2rgb = (h, sat, lig) => { const a = sat * Math.min(lig, 1 - lig), f = n => { const k = (n + h / 30) % 12; return lig - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)]; };
+        const toHSL = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dd = mx - mn; return [0, dd ? dd / (1 - Math.abs(2 * l - 1)) : 0, l]; };
+        const cols = [0, 1, 2, 3, 4, 5, 6, 7].map(ci => { const a = new Float32Array(nv * 3); for (let k = 0; k < nv; k++) {
+          const pe = d.pal[pal[k]], b0 = ci % 4; let rgb = [pe[b0 * 3], pe[b0 * 3 + 1], pe[b0 * 3 + 2]];
+          if (ci >= 4 && Math.abs(pe[0] - pe[3]) + Math.abs(pe[1] - pe[4]) + Math.abs(pe[2] - pe[5]) + Math.abs(pe[6] - pe[3]) > .02) {   // 팀 색으로 칠해진 부분만
+            const sr = rgb.map(v => Math.pow(Math.max(0, v), 1 / 2.2)), hs = toHSL(sr[0], sr[1], sr[2]); rgb = hue2rgb(HUE[ci], Math.max(.55, hs[1]), hs[2]).map(v => Math.pow(v, 2.2)); }
+          a[k * 3] = rgb[0]; a[k * 3 + 1] = rgb[1]; a[k * 3 + 2] = rgb[2]; } return a; });
         bldGeo[st] = { pos, idx, cols, geos: [] };
       }
       bldMat = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .55, metalness: .04 });
@@ -4333,6 +4395,7 @@ function guestRecv(m) {
 const canAct = pid => {
   if (!view) return false;
   if (Net.mode === 'local') return true;
+  if (view.team) { if (Net.mode === 'host') return true; const tp = view.players.find(x => x.id === pid); return !!tp && tp.rep === myCid; }
   if (myIds.includes(pid)) return true;
   const p = view.players.find(x => x.id === pid);
   return Net.mode === 'host' && p && !p.online;
@@ -4358,13 +4421,24 @@ function render() {
 }
 
 /* ---------- lobby ---------- */
+const myTeamId = () => { const m = view && view.members && view.members.find(x => x.id === myCid); return m ? 'T' + m.team : null; };
+function teamListHTML(s) {
+  return '<ul class="tgrid">' + TEAM_LETTERS.split('').map((l, i) => { const ms = s.members.filter(m => m.team === l).sort((a, b) => a.num - b.num);
+    return `<li style="--c:${PCOL[i]};${ms.length ? '' : 'opacity:.45'}"><b>${l}조 <small>${ms.length}명</small></b>${ms.map(m => `<small>${l}${m.num} ${esc(m.name)}${m.id === myCid ? ' (나)' : ''}${m.online ? '' : ' ⚠'}</small>`).join(' · ') || '<small>비어 있어요</small>'}</li>`; }).join('') + '</ul>';
+}
 function plistHTML(s, showEmpty) {
   let h = s.players.map(p => `<li>${pawnSVG(p.color)}<span>${esc(p.name)}</span><small>${p.id === myCid ? '나' : p.online ? '' : '연결 끊김'}</small></li>`).join('');
   if (showEmpty) for (let i = s.players.length; i < 4; i++) h += `<li class="empty">${pawnSVG(PCOL[i])}<span>빈 자리</span></li>`;
   return h;
 }
 function renderLobby(s) {
-  if (Net.mode === 'host') {
+  if (Net.mode === 'host' && s.team) {
+    showScreen('hostLobby'); $('#hostMeJoin').hidden = true; $('#hostCountLbl').textContent = '접속한 학생'; $('#hostMax').textContent = TEAM_MAX;
+    $('#hostCount').textContent = s.members.length;
+    $('#hostPlayers').outerHTML = `<div id="hostPlayers">${teamListHTML(s)}</div>`;
+    $('#btnStart').disabled = new Set(s.members.map(m => m.team)).size < 2;
+    $('#startMoney').value = s.startMoney;
+  } else if (Net.mode === 'host') {
     showScreen('hostLobby');
     $('#hostPlayers').innerHTML = plistHTML(s, true);
     $('#hostCount').textContent = s.players.length;
@@ -4376,7 +4450,8 @@ function renderLobby(s) {
     $('#startMoney').value = s.startMoney;
   } else if (Net.mode === 'guest') {
     showScreen('guestLobby');
-    $('#guestPlayers').innerHTML = plistHTML(s, false);
+    if (s.team) { const me = s.members.find(m => m.id === myCid); $('#guestMsg').textContent = me ? `${me.team}${me.num}번 · ${me.name} — 선생님이 시작하면 바로 시작돼요` : '입장 중…'; $('#guestPlayers').outerHTML = `<div id="guestPlayers">${teamListHTML(s)}</div>`; }
+    else $('#guestPlayers').innerHTML = plistHTML(s, false);
   }
 }
 
@@ -4397,6 +4472,7 @@ const mw = n => { const m = Math.round(Math.abs(n) / 10000); return m >= 10000 ?
 function renderPlayers(s) {
   const asset = {}, alive = s.players.filter(x => !x.out); s.players.forEach(x => asset[x.id] = assetsOf(x, s.own));
   const rankOf = id => 1 + alive.filter(x => asset[x.id] > asset[id]).length;
+  $('#players').classList.toggle('team', !!s.team);
   const viewer = Net.mode === 'local' ? (s.phase === 'play' ? s.order[s.turn] : null) : (myIds.find(i => !VP(i).out) || myIds[0]);
   const vp = viewer && VP(viewer);
   const box = $('#players'); const ids = s.order.length ? s.order : s.players.map(p => p.id);
@@ -4410,14 +4486,14 @@ function renderPlayers(s) {
       el.innerHTML = `${pawnSVG(p.color)}<div class="nm"></div><div class="mn">0</div><div class="deeds"></div><div class="ex"></div><div class="st"></div>`;
       box.appendChild(el); shown[id] = shown[id] ?? 0;
     }
-    el.querySelector('.nm').textContent = p.name + (myIds.includes(id) && Net.mode !== 'local' ? ' (나)' : '');
+    el.querySelector('.nm').textContent = p.name + (s.team ? (myTeamId() === id ? ' (우리)' : '') : (myIds.includes(id) && Net.mode !== 'local' ? ' (나)' : ''));
     el.classList.toggle('cur', id === curId); el.classList.toggle('out', p.out); el.classList.toggle('off', !p.online && !p.out);
     if (shown[id] !== p.money) tweenMoney(id, shown[id] ?? p.money, p.money);
     const mine = Object.keys(s.own).filter(i => s.own[i].o === id).map(Number).sort((a, b) => a - b);
     el.querySelector('.deeds').innerHTML = mine.map(i => `<i style="--c:${tileColor(i)}"></i>`).join('');
     { let h = 0, b = 0, v1 = 0, v2 = 0; mine.forEach(i => { const o = s.own[i]; if (o.h) h++; else if (o.b) b++; else if (o.v === 2) v2++; else if (o.v === 1) v1++; });
       const bl = [h && `호텔 ${h}`, b && `빌딩 ${b}`, v2 && `별장② ${v2}`, v1 && `별장① ${v1}`].filter(Boolean).map(x => `<span>${x}</span>`).join('') || '<span>건물 없음</span>';
-      el.querySelector('.ex').innerHTML = `<div class="ta">${p.out ? '' : rankOf(id) + '등 · '}총 <b>${mw(assetsOf(p, s.own))}</b></div><div class="pv">부동산 ${mw(assetsOf(p, s.own) - p.money)}</div>${vp && !p.out ? `<div class="gp ${id === viewer ? 'me' : asset[id] > asset[viewer] ? 'up' : 'dn'}">${id === viewer ? '(기준)' : '격차 ' + (asset[id] > asset[viewer] ? '+' : '−') + mw(asset[id] - asset[viewer])}</div>` : ''}<div class="bl">${bl}</div>`; }
+      el.querySelector('.ex').innerHTML = `<div class="ta">${p.out ? '' : rankOf(id) + '등 · '}총 <b>${mw(assetsOf(p, s.own))}</b></div><div class="pv">부동산 ${mw(assetsOf(p, s.own) - p.money)}</div>${p.out ? '' : gapLines(s, id)}<div class="bl">${bl}</div>`; }
     let st = '';
     if (p.out) st += '<b>파산</b>';
     if (p.island > 0) st += `<b class="isl">무인도 ${p.island}</b>`;
@@ -4458,7 +4534,8 @@ function renderAction(s) {
   const curP = VP(s.order[s.turn]);
   if (!pr) { box.innerHTML = curP ? `<div class="who">${pawnSVG(curP.color)}<span>${esc(curP.name)} 차례</span></div><div class="sub2 dots">진행 중</div>` : ''; return; }
   const p = VP(pr.pid), mine = canAct(pr.pid), busy = pendingSeq === s.seq;
-  const who = `<div class="who">${pawnSVG(p.color)}<span>${esc(p.name)} 차례${mine && !myIds.includes(p.id) && Net.mode === 'host' ? ' <small style="color:#a2521a">(연결이 끊겨 대신 진행)</small>' : ''}</span></div>`;
+  const rep = s.team && p.rep && s.members.find(m => m.id === p.rep), tname = rep ? `${esc(p.name)} · ${p.letter}${rep.num} ${esc(rep.name)}` : esc(p.name);
+  const who = `<div class="who">${pawnSVG(p.color)}<span>${tname} 차례${mine && !s.team && !myIds.includes(p.id) && Net.mode === 'host' ? ' <small style="color:#a2521a">(연결이 끊겨 대신 진행)</small>' : ''}</span></div>`;
   const dis = busy ? 'disabled' : '';
   if (mine && pr.kind === 'roll' && window.__lastTurnSeq !== s.seq) { window.__lastTurnSeq = s.seq; if (!diceAnimating) { Sfx.yourTurn(); Voice.line('turn'); } }
   if (!mine) {
@@ -4483,7 +4560,7 @@ function renderAction(s) {
       const sp = SP[pr.i], o = s.own[pr.i], key = s.seq + ':' + pr.i, L = lvOf(o);
       if (bsel.key !== key) bsel = { lv: 0, key };
       const opts = [1, 2, 3, 4].map(lv => {
-        const cost = lvCum(sp, lv) - lvCum(sp, L), icon = `<img src="${BLD_ICON[['red', 'blue', 'green', 'yellow'][Math.max(0, PCOL.indexOf(p.color))]][lv]}" style="width:44px;height:auto;max-height:36px;object-fit:contain" alt="">`;
+        const cost = lvCum(sp, lv) - lvCum(sp, L), icon = `<img src="${BLD_ICON[['red', 'blue', 'green', 'yellow'][Math.max(0, PCOL.indexOf(p.color)) % 4]][lv]}" style="width:44px;height:auto;max-height:36px;object-fit:contain" alt="">`;
         const dead = lv <= L, poor = !dead && cost > p.money, sel = bsel.lv === lv;
         return `<div class="bopt${sel ? ' sel' : ''}" style="${dead ? 'opacity:.45' : ''}">${icon}<div><b>${LV_NAME[lv]}</b> <small>${dead ? (lv === L ? '지금 이 단계' : '이미 지남') : won(cost) + ' · 통행료 ' + won(sp.toll[0] + lvToll(sp, lv))}</small></div><span></span><button class="tog ${sel ? 'on' : ''}" data-bs="lv${lv}" ${dead || poor ? 'disabled' : ''} aria-label="${LV_NAME[lv]}"></button></div>`;
       }).join('');
@@ -4609,11 +4686,21 @@ function showTileInfo(i) {
   }
   openModal(h);
 }
+function gapLines(s, id) {   // 카드용: 1·2·3등과의 차이 (내 등수는 건너뜀)
+  const alive = s.players.filter(x => !x.out).map(x => ({ id: x.id, a: assetsOf(x, s.own) })).sort((x, y) => y.a - x.a);
+  const my = alive.findIndex(x => x.id === id); if (my < 0) return '';
+  return [0, 1, 2].filter(k => k < alive.length && k !== my).map(k => { const d = alive[my].a - alive[k].a; return `<div class="gp ${d >= 0 ? 'up' : 'dn'}">${k + 1}등과 ${d >= 0 ? '+' : '−'}${mw(d)}</div>`; }).join('');
+}
+function gapRows(s, id) {   // 1·2·3등과의 총 자산 차이 (자기 자신 등수는 건너뜀)
+  const alive = s.players.filter(x => !x.out).map(x => ({ id: x.id, a: assetsOf(x, s.own) })).sort((x, y) => y.a - x.a);
+  const my = alive.findIndex(x => x.id === id); if (my < 0) return '';
+  return [0, 1, 2].filter(k => k < alive.length && k !== my).map(k => { const d = alive[my].a - alive[k].a; return `<tr><td>${k + 1}등과의 차이</td><td style="color:${d >= 0 ? '#c0392b' : '#1f6fd6'}">${d >= 0 ? '+' : '−'}${won(Math.abs(d))}</td></tr>`; }).join('');
+}
 function showPlayerInfo(pid) {
   const s = view, p = VP(pid); if (!p) return;
   const mine = Object.keys(s.own).filter(i => s.own[i].o === pid).map(Number).sort((a, b) => a - b);
   openModal(`<h3 style="display:flex;align-items:center;gap:10px">${pawnSVG(p.color)}<span>${esc(p.name)}</span></h3>
-    <table class="ptable"><tr><td>가진 돈</td><td>${won(p.money)}</td></tr><tr><td>총 자산</td><td>${won(assetsOf(p, s.own))}</td></tr>
+    <table class="ptable"><tr><td>가진 돈</td><td>${won(p.money)}</td></tr><tr><td>총 자산</td><td>${won(assetsOf(p, s.own))}</td></tr>${gapRows(s, pid)}${s.team ? `<tr><td>모둠원</td><td style="font-size:12px">${s.members.filter(m => m.team === p.letter).sort((a, b) => a.num - b.num).map(m => `${p.letter}${m.num} ${esc(m.name)}${m.id === p.rep ? '🎲' : ''}`).join(', ')}</td></tr>` : ''}
     ${mine.map(i => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${tileColor(i)}"></span> ${SP[i].n} ${SP[i].t === 'city' ? `<small>${lvOf(s.own[i]) ? LV_NAME[lvOf(s.own[i])] : '땅만'}</small>` : ''}</td><td>통행료 ${won(tollOf(i, s.own))}</td></tr>`).join('') || '<tr><td colspan="2">아직 땅이 없어요</td></tr>'}</table>
     ${p.esc || p.pass ? `<p>보관 카드: ${p.esc ? '무인도 탈출권 ' + p.esc + '장 ' : ''}${p.pass ? '우대권 ' + p.pass + '장' : ''}</p>` : ''}`);
 }
@@ -4622,7 +4709,7 @@ const RULES = `<div class="rules"><h3>원조 부루마불 규칙</h3>
 <h4>주사위</h4><p>주사위 2개를 굴려 나온 합만큼 앞으로 가요. 더블이면 한 번 더! 더블이 3번 연속이면 무인도로 가요.</p>
 <h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 다음 다시 자기 땅에 멈추면 건물을 지을 수 있어요(남의 땅을 인수했을 땐 바로 지을 수 있어요). 건물은 별장 1개 → 별장 2개 → 빌딩 → 호텔 중 한 가지 단계만 골라 짓고, 나중에 위 단계로 업그레이드할 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
 <h4>통행료</h4><p>남의 땅에 멈추면 통행료를 내요. 통행료와 별도로 통행료의 5배를 내면 그 땅을 인수하고 바로 건물을 지을 수 있어요(호텔과 특수 지역은 인수 불가). 돈이 모자라면 땅을 여러 곳 골라 은행에 산 값의 70%로 한 번에 팔 수 있고, 그래도 안 되면 파산이에요.</p>
-<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 40% 확률로 나와요. 나보다 자산이 많은 사람에게서만 받아요. 그런 사람이 1명이면 그 사람 총 자산(돈+땅+건물)의 30%, 2명이면 각각 20%, 3명이면 각각 15%예요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
+<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 50% 확률로 나와요. 나보다 자산이 많은 사람에게서만 받아요. 그런 사람이 1명이면 그 사람 총 자산(돈+땅+건물)의 30%, 2명이면 각각 20%, 3명이면 각각 15%예요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
 <h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 40턴이 지나도 승부가 안 나면, 또는 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
 function showMenu() {
   const host = Net.mode === 'host', local = Net.mode === 'local';
@@ -4633,7 +4720,7 @@ function showMenu() {
     <button class="btn ghost" style="color:#1b1712" data-m="home">처음 화면으로</button></div>`);
 }
 function qrSVG(url) { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ''; } }
-const roomURL = code => location.origin + location.pathname + '?room=' + code;
+const roomURL = code => location.origin + location.pathname + '?room=' + code + (S && S.team ? '&g=1' : '');
 
 /* ---------- game over ---------- */
 function renderOver(s) {
@@ -4642,7 +4729,7 @@ function renderOver(s) {
   if (st.classList.contains('on')) return;
   const rank = (s.rank || []).map(id => VP(id)).filter(Boolean);
   const w = rank[0];
-  st.innerHTML = `<div class="dim"></div><div class="rays"></div><div class="over-box"><div class="crown">${s.winKind === 'tour' ? '관광지 독점 우승' : s.winKind === 'line' ? '라인 독점 우승' : s.winKind === 'turns' ? '40턴 종료 · 총 자산 우승' : '우승'}</div>${pawnSVG(w.color, 'big')}<h3>${esc(w.name)}</h3>
+  st.innerHTML = `<div class="dim"></div><div class="rays"></div><div class="over-box"><div class="crown">${s.winKind === 'tour' ? '관광지 독점 우승' : s.winKind === 'line' ? '라인 독점 우승' : s.winKind === 'turns' ? '40턴 종료 · 총 자산 우승' : s.winKind === 'last' ? '마지막 생존 우승' : '우승'}</div>${pawnSVG(w.color, 'big')}<h3>${esc(w.name)}</h3>
     <table class="ptable">${rank.map((p, k) => `<tr><td>${k + 1}등 · ${esc(p.name)}</td><td>${p.out ? '파산' : won(assetsOf(p, s.own))}</td></tr>`).join('')}</table>
     <div class="btns one" style="margin-top:14px;display:grid;gap:10px">${Net.mode !== 'guest' ? '<button class="btn gold" data-act="newgame">같은 사람들과 새 게임</button>' : ''}<button class="btn" data-act="closeover">보드 보기</button></div></div>`;
   st.classList.add('on'); requestAnimationFrame(() => st.classList.add('show'));
@@ -4689,7 +4776,7 @@ function arcFrames(a, b, lift, spin, wobble, scaleMax, n = 16) {
   return kf;
 }
 const BILL_COL = { 500000: '#f7a8c4', 100000: '#a8d8f7', 50000: '#ffd98a', 10000: '#b9f0b0' };
-const mine = pid => Net.mode === 'local' || (pid != null && myIds.includes(pid));
+const mine = pid => Net.mode === 'local' || (pid != null && (view && view.team ? myTeamId() === pid : myIds.includes(pid)));
 async function fxMoney(f) {
   const A = anchor(f.from), B = anchor(f.to);
   { const pl = x => typeof x === 'string' && x !== 'bank' && x !== 'fund';
@@ -4846,10 +4933,10 @@ let overDismissed = false;
 function firstGesture() { Sfx.unlock(); Voice.unlock(); keepAwake(); }
 addEventListener('pointerdown', () => Voice.unlock(), { once: true, capture: true });
 
-async function createRoom() {
+async function createRoom(isTeam) {
   firstGesture(); Bgm.play();
   Net.mode = 'host'; myIds = [];
-  let code = genCode(); S = newState(code);
+  let code = genCode(); S = newState(code); S.team = !!isTeam;
   showScreen('hostLobby'); $('#roomCode').textContent = code;
   view = JSON.parse(JSON.stringify(S)); renderLobby(view);
   if (typeof Peer === 'undefined') { Net.status('연결 모듈을 불러오지 못했어요'); return; }
@@ -4877,12 +4964,14 @@ function hostJoin() {
 function guestJoin() {
   const name = $('#guestName').value.trim().slice(0, 8);
   if (!name) { $('#guestName').focus(); $('#guestName').placeholder = '이름을 적어 주세요!'; return; }
+  if (teamJoin && !guestTeam) { $('#teamPick').scrollIntoView({ block: 'center' }); $('#tpickBtns').style.outline = '3px solid #e5383b'; return; }
   firstGesture(); store.set('bm_name', name); guestName = name; myIds = [myCid];
-  store.set('bm_guest', { code: Net.code || roomFromURL(), name });
+  store.set('bm_guest', { code: Net.code || roomFromURL(), name, team: guestTeam });
   $('#btnGuestJoin').disabled = true; $('#btnGuestJoin').textContent = '연결 중…';
   if (typeof Peer === 'undefined') { $('#guestNet').textContent = '연결 모듈을 불러오지 못했어요'; return; }
   Net.join(roomFromURL() || Net.code);
 }
+let teamJoin = /[?&]g=1/.test(location.search);
 function roomFromURL() { const m = /[?&]room=([A-Za-z0-9]{4})/.exec(location.search); return m ? m[1].toUpperCase() : ''; }
 
 function setupLocal() {
@@ -4920,7 +5009,7 @@ async function newGame() {
   if (waiter) { const w = waiter; waiter = null; w.rej(new Error('abort')); }
   closeOverlay('#overStage');
   if (Net.mode === 'local') { S.phase = 'play'; await startGame(); return; }
-  S.players = S.players.filter(p => p.online); recolor();
+  if (S.team) { S.members = S.members.filter(m => m.online); S.players = []; teamSync(); } else { S.players = S.players.filter(p => p.online); recolor(); }
   Object.assign(S, { phase: 'lobby', order: [], own: {}, fund: 0, prompt: null, rank: null });
   $$('#players .pc').forEach(e => e.remove()); $$('#tokens .token').forEach(e => e.remove());
   await commit(); showQR(S.code);
@@ -4932,7 +5021,7 @@ function goHome() {
 
 /* ---------- click delegation ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('button,[data-close],.pc,[data-sel],[data-pk]'); if (!t) return;
+  const t = e.target.closest('button,[data-close],.pc,[data-sel],[data-pk],[data-tp]'); if (!t) return;
   Sfx.unlock();
   if (t.matches('[data-close]')) { closeModal(); return; }
   if (t.dataset.back !== undefined) { goHome(); return; }
@@ -4949,6 +5038,7 @@ document.addEventListener('click', e => {
     if (act === 'bankrupt') { openModal(`<h3>정말 파산할까요?</h3><p>가진 돈은 모두 넘어가고 땅은 은행으로 돌아가요.</p><div class="menu"><button class="btn red" data-m="bankrupt">파산하기</button><button class="btn" data-close>취소</button></div>`); return; }
     sendAct({ type: act }); return;
   }
+  if (t.dataset.tp) { guestTeam = t.dataset.tp; $$('#tpickBtns button').forEach(b => b.classList.toggle('on', b.dataset.tp === guestTeam)); $('#tpickBtns').style.outline = ''; Sfx.hop(); return; }
   if (t.dataset.pk !== undefined) { pkSel.i = +t.dataset.pk; Sfx.hop(); renderAction(view); return; }
   if (t.dataset.sel !== undefined) { const i = +t.dataset.sel, k = sellSel.set.indexOf(i); if (k >= 0) sellSel.set.splice(k, 1); else sellSel.set.push(i); Sfx.hop(); renderAction(view); return; }
   if (t.dataset.bs) {
@@ -4970,7 +5060,8 @@ document.addEventListener('click', e => {
   }
   if (t.classList.contains('pc')) { if (view) showPlayerInfo(t.dataset.pid); return; }
   switch (t.id) {
-    case 'btnCreate': createRoom(); break;
+    case 'btnCreate': createRoom(false); break;
+    case 'btnCreateTeam': createRoom(true); break;
     case 'btnJoinCode': { const c = $('#joinCode').value.trim().toUpperCase(); if (c.length === 4) location.href = location.pathname + '?room=' + c; break; }
     case 'btnLocal': setupLocal(); break;
     case 'btnLocalStart': startLocal(); break;
@@ -4999,14 +5090,18 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
   const room = roomFromURL();
   if (room) {
     Net.code = room; $('#guestCode').textContent = room; showScreen('guestLobby');
-    const g = store.get('bm_guest'); if (g && g.code === room && g.name) $('#guestName').value = g.name;
+    const g = store.get('bm_guest'); if (g && g.code === room && g.name) { $('#guestName').value = g.name; if (g.team && teamJoin) guestTeam = g.team; }
+    if (teamJoin) {
+      $('#teamPick').hidden = false; $('#guestName').placeholder = '내 이름';
+      $('#tpickBtns').innerHTML = TEAM_LETTERS.split('').map((l, i) => `<button data-tp="${l}" style="--c:${PCOL[i]}" class="${guestTeam === l ? 'on' : ''}">${l}</button>`).join('');
+    }
     return;
   }
   const sv = store.get('bm_save');
@@ -5017,7 +5112,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2142';
+const BUILD = '1221-2207';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
