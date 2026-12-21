@@ -2759,6 +2759,7 @@ const SP = [
 const COLUMBIA = 32, ISLAND = 10, SPACE = 30, FUNDGET = 20;
 
 // 황금열쇠 30장
+const TAKEOVER_MULT = 5;   // 인수 비용 = 통행료 × 5
 const CARDS = [
   { t: '무인도 탈출권', d: '무인도에 갇혔을 때 바로 탈출할 수 있어요. 필요할 때까지 가지고 있어요.', f: 'esc', keep: 1, ic: 'ticket' },
   { t: '무인도 탈출권', d: '무인도에 갇혔을 때 바로 탈출할 수 있어요. 필요할 때까지 가지고 있어요.', f: 'esc', keep: 1, ic: 'ticket' },
@@ -2876,9 +2877,14 @@ const Voice = {
       Object.keys(ALL).forEach(k => { const bin = atob(ALL[k]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const done = b => { this.buf[k] = b; }; const r = c.decodeAudioData(u.buffer, done, () => {}); if (r && r.then) r.then(done).catch(() => {}); });
     } catch (e) {}
   },
-  line(k) { // 상황별 대사. 재생하면 true
+  line(k) { // 상황별 대사(같은 상황에 여러 멘트가 있으면 돌아가며). 재생하면 true
     try {
-      const c = Sfx.ctx, b = this.buf['L_' + k]; if (!c || !Sfx.on || !b) return false; if (this.vol <= 0) return true;
+      const c = Sfx.ctx; if (!c || !Sfx.on) return false;
+      const all = Object.keys(this.buf).filter(x => x === 'L_' + k || (x.startsWith('L_' + k + '_') && /^\d+$/.test(x.slice(k.length + 3))));
+      if (!all.length) return false; this.lastV = this.lastV || {};
+      let pool = all.filter(x => x !== this.lastV[k]); if (!pool.length) pool = all;
+      const pick = pool[Math.floor(Math.random() * pool.length)]; this.lastV[k] = pick;
+      const b = this.buf[pick]; if (this.vol <= 0) return true;
       if (c.state === 'suspended') c.resume();
       const s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = this.vol / 100 * 2.4; s.connect(g); g.connect(c.destination); s.start(c.currentTime + .02); return true;
     } catch (e) { return false; }
@@ -3288,7 +3294,15 @@ async function landProp(p, i) {
     if (a.type === 'yes') { p.pass--; await commit({ k: 'toast', text: '우대권으로 통행료 면제!', tone: 'good' }); return; }
   }
   await commit({ k: 'toast', text: `${owner.name}의 땅! 통행료 ${won(amt)}`, tone: 'bad' });
-  await pay(p, owner, amt, '통행료');
+  if (!await pay(p, owner, amt, '통행료') || p.out || S.phase !== 'play') return;
+  /* 인수: 통행료와 별도로 통행료의 5배를 내면 땅(건물 포함)을 가져와요 */
+  const cost = amt * TAKEOVER_MULT;
+  if (owner.out || p.money < cost) return;
+  const a = await ask(p, { kind: 'takeover', i, cost, from: owner.id }, ['takeover', 'pass']);
+  if (a.type !== 'takeover' || p.money < cost || !S.own[i] || S.own[i].o !== owner.id) return;
+  p.money -= cost; owner.money += cost;
+  await commit({ k: 'money', from: p.id, to: owner.id, amt: cost, label: '인수' });
+  S.own[i].o = p.id; await commit({ k: 'deed', pid: p.id, i, take: true, from: owner.id });
 }
 
 /* 돈 내기: 부족하면 땅을 팔고, 그래도 안 되면 파산 */
@@ -3360,7 +3374,11 @@ async function applyCard(p, c) {
       await pay(p, 'bank', amt, c.t); return;
     }
     case 'go': await walkTo(p, c.to); if (c.to !== 0) await land(p); return;
-    case 'island': await goIsland(p); await commit({ k: 'toast', text: '무인도에 갇혔어요 (3턴)', tone: 'bad' }); return;
+    case 'island': {   // 앞으로 걸어서 이동: 출발지를 지나면 월급
+      await commit({ k: 'toast', text: '폭풍! 무인도로 떠내려가요', tone: 'bad' });
+      await walkTo(p, ISLAND, true); p.island = ISLAND_TURNS;
+      await commit({ k: 'toast', text: '무인도 도착! 3턴 쉬어요 (더블이면 탈출)', tone: 'bad' }); return;
+    }
     case 'space': await walkTo(p, SPACE); p.space = true; p.spaceFree = true; await commit({ k: 'toast', text: '다음 차례에 무료 우주여행!', tone: 'good' }); return;
     case 'world': {
       const path = []; for (let k = 1; k <= 40; k++) path.push((p.pos + k) % 40);
@@ -3370,6 +3388,7 @@ async function applyCard(p, c) {
     case 'half': {
       const mine = Object.keys(S.own).filter(i => S.own[i].o === p.id);
       if (!mine.length) { await commit({ k: 'toast', text: '팔 땅이 없어서 다행이에요!', tone: 'good' }); return; }
+      await commit({ k: 'toast', text: '아이고! 가장 비싼 땅을 반값에 팔아요', tone: 'bad' });
       mine.sort((a, b) => fullValue(+b, S.own[b]) - fullValue(+a, S.own[a]));
       const i = mine[0], val = sellValue(+i, S.own[i]); delete S.own[i];
       await commit({ k: 'unDeed', pid: p.id, i: +i });
@@ -4276,7 +4295,7 @@ function renderAction(s) {
   const dis = busy ? 'disabled' : '';
   if (mine && pr.kind === 'roll' && window.__lastTurnSeq !== s.seq) { window.__lastTurnSeq = s.seq; if (!diceAnimating) { Sfx.yourTurn(); Voice.line('turn'); } }
   if (!mine) {
-    const doing = { roll: '주사위를 굴리려고 해요', buy: `${SP[p.pos].n} 땅을 살지 고민 중`, build: '건물을 지을지 고민 중', usePass: '우대권을 쓸지 고민 중', space: '우주여행 목적지를 고르는 중', debt: '돈을 마련하는 중', card: '황금열쇠를 읽는 중' }[pr.kind] || '';
+    const doing = { roll: '주사위를 굴리려고 해요', buy: `${SP[p.pos].n} 땅을 살지 고민 중`, build: '건물을 지을지 고민 중', usePass: '우대권을 쓸지 고민 중', takeover: '땅을 인수할지 고민 중', space: '우주여행 목적지를 고르는 중', debt: '돈을 마련하는 중', card: '황금열쇠를 읽는 중' }[pr.kind] || '';
     box.innerHTML = `${who}<div class="sub2 dots">${doing}</div>`; return;
   }
   let h = who;
@@ -4310,6 +4329,12 @@ function renderAction(s) {
     case 'usePass':
       h += `<div class="sub2">통행료 ${won(pr.amt)}를 내야 해요. 우대권을 쓸까요? (남은 우대권 ${p.pass}장)</div><div class="btns"><button class="btn" data-act="no" ${dis}>그냥 낼게요</button><button class="btn gold" data-act="yes" ${dis}>우대권 쓰기</button></div>`;
       break;
+    case 'takeover': {
+      const sp = SP[pr.i], ow = VP(pr.from), o = s.own[pr.i], bl = o ? o.v + o.b + o.h : 0;
+      h += `<div><b style="font-size:18px">${sp.n} 땅을 인수할까요?</b><div class="sub2">통행료는 냈어요. 여기에 <b>${won(pr.cost)}</b>(통행료의 ${TAKEOVER_MULT}배)를 더 내면 ${ow ? esc(ow.name) : '주인'}의 땅${bl ? '과 건물' : ''}을 가져와요.</div></div>
+        <div class="btns"><button class="btn" data-act="pass" ${dis}>안 할래요</button><button class="btn gold" data-act="takeover" ${p.money >= pr.cost ? dis : 'disabled'}>인수할래요</button></div>`;
+      break;
+    }
     case 'space': {
       const c = s.own[COLUMBIA], ow = c && VP(c.o);
       const fee = pr.free ? '이번엔 무료!' : ow && ow.id !== p.id ? `컬럼비아호 주인 ${esc(ow.name)}에게 탑승료 ${won(SPACEFEE)}` : '탑승료 없음';
@@ -4353,7 +4378,7 @@ function openCard(cid, pid, animate) {
     { transform: end },
   ], { duration: 1150, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' });
   Sfx.whoosh(); setTimeout(() => Sfx.flip(), 600);
-  return a.finished.then(() => { el.style.transform = end; a.cancel(); el.classList.add('reveal'); Sfx.key(); Voice.line('key'); sparkBurst(innerWidth / 2, innerHeight / 2, 22); });
+  return a.finished.then(() => { el.style.transform = end; a.cancel(); el.classList.add('reveal'); Sfx.key(); if (!Voice.line('kc' + cid)) Voice.line('key'); sparkBurst(innerWidth / 2, innerHeight / 2, 22); });
 }
 function closeCardNow() { const st = $('#cardStage'); st.classList.remove('on', 'show'); st.innerHTML = ''; cardOpen = null; }
 async function closeCard(pid, keep) {
@@ -4490,7 +4515,9 @@ async function fxMoney(f) {
   const A = anchor(f.from), B = anchor(f.to);
   { const pl = x => typeof x === 'string' && x !== 'bank' && x !== 'fund';
     if (pl(f.from) && pl(f.to)) {                                                         // 통행료
-      if (mine(f.from)) { Sfx.sadToll(); Voice.line('toll'); } else if (mine(f.to)) { Sfx.cashIn(); Voice.line('gain'); } else Sfx.kaching(); }
+      if (f.label === '인수') Sfx.kaching();
+      else if (mine(f.from)) { Sfx.sadToll(); Voice.line('toll'); } else if (mine(f.to)) { Sfx.cashIn(); Voice.line('gain'); } else Sfx.kaching(); }
+    else if (f.from === 'bank' && pl(f.to) && /매각/.test(f.label || '')) { Sfx.sadToll(); if (mine(f.to)) Voice.line('sellHalf'); }   // 싼값에 팔기: 안 좋은 상황
     else if (f.to === 'fund' && pl(f.from)) { Sfx.fundPay(); if (mine(f.from)) Voice.line('fundPay'); }
     else if (f.from === 'fund') { Sfx.fundGet(); if (mine(f.to)) Voice.line('fundGet'); }
     else if (f.label === '월급') { Sfx.salary(); if (mine(f.to)) Voice.line('salary'); }
@@ -4518,7 +4545,7 @@ async function fxDeed(f) {
   el.innerHTML = deedHTML(f.i); fxLayer().appendChild(el);
   const W = 190, H = 284, cx = innerWidth / 2 - W / 2, cy = innerHeight / 2 - H / 2 - 20;
   const s0 = t.width / W;
-  Sfx.whoosh(); setTimeout(() => Voice.line(mine(f.pid) ? 'buy' : 'buyOther'), 350);
+  Sfx.whoosh(); setTimeout(() => { if (f.take) { if (mine(f.pid)) Voice.line('take'); else if (mine(f.from)) Voice.line('takeLost'); else Voice.line('takeOther'); } else Voice.line(mine(f.pid) ? 'buy' : 'buyOther'); }, 350);
   const a1 = el.animate([
     { transform: `translate(${t.left + t.width / 2 - W / 2}px,${t.top + t.height / 2 - H / 2}px) rotateY(180deg) scale(${s0})` },
     { transform: `translate(${cx}px,${cy - 40}px) rotateY(90deg) rotateZ(-6deg) scale(1.05)`, offset: .6 },
@@ -4772,7 +4799,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, G: Scene3D, Voice, Sfx, Net, get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, CARDS, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -4790,7 +4817,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1220-2334';
+const BUILD = '1221-1214';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
