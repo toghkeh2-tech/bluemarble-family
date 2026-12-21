@@ -318,6 +318,20 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .players.team .pc .deeds,.players.team .pc .ex .pv,.players.team .pc .ex .bl,.players.team .pc .ex .gp{display:none}
 .players.team .pc .ex{font-size:9px}
 
+.gk .front{overflow:hidden}
+.gk .front .more{flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;text-align:left;font-size:12px;line-height:1.4;font-weight:700;color:#5b4f38;background:rgba(255,255,255,.55);border-radius:10px;padding:6px 10px;box-sizing:border-box}
+.gk .front .more h4{margin:6px 0 2px;font-size:12.5px;color:#7a3d00;font-weight:900}
+.gk .front .more h4:first-child{margin-top:0}
+.gk .front .more .li{position:relative;padding-left:11px;margin:1px 0;word-break:keep-all}
+.gk .front .more .li::before{content:'•';position:absolute;left:1px;color:#b97300}
+.gk .front .btn{flex:none;margin-top:6px}
+
+.gk.long{height:min(82vh,600px)}
+.gk.long .front{padding:22px 18px 16px;gap:6px}
+.gk.long .front .ic{width:26%}
+.gk.long .front h3{font-size:26px}
+.gk.long .front p{font-size:14px}
+
 </style>
 </head>
 <body>
@@ -2745,8 +2759,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2246"></script>
-<script src="data2.js?v=1221-2246"></script>
+<script src="data.js?v=1221-2317"></script>
+<script src="data2.js?v=1221-2317"></script>
 <script>
 (() => {
 'use strict';
@@ -2829,7 +2843,7 @@ const CARDS = [
   { t: '뒤로 세 칸', d: '길을 잃었어요. 뒤로 세 칸 이동해요.', f: 'back', n: 3, ic: 'back' },
   { t: '반액 대매출', d: '가진 땅 중 가장 비싼 곳을 은행에 반값에 팔아요.', f: 'half', ic: 'house' },
   { t: '세금 납부', d: '1등의 책임! 총 자산의 10%를 세금으로 내요.', f: 'tax', ic: 'coin' },
-  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 총 자산 1등은 절대 못 받아요. 받는 돈은 나보다 총 자산(돈+땅+건물)이 많은 사람에게서만 가져오되, 나와의 차이가 300만원 이내인 사람은 제외해요(그 사람 돈은 가져오지 않아요). [개인전] 순위가 아래쪽 절반일 때만 가능. 가져올 수 있는 사람이 1명이면 그 사람 자산의 30%, 2명이면 각각 20%, 3명이면 각각 15%. 바로 앞 등수보다 총 자산이 300만원 이상 뒤지면 황금열쇠에서 70% 확률로 나오고(그때는 황금열쇠 칸에 닿는 주사위도 3배 잘 나와요), 그렇지 않고 상대 평균의 75% 미만이면 5% 확률로 나와요. [모둠전] 4등 이하 모둠만 가능. 나보다 순위가 높은 모든 모둠(차이 300만원 이내인 모둠 제외)의 총 자산 15%씩을 받아요. 가져올 모둠이 없으면 아무 일도 없어요. [공통] 총 자산 1등은 이 카드가 아예 나오지 않고, 1등이 받는 세금 카드와는 별개예요.', f: 'comeback', ic: 'medal' }
+  { t: '역전 찬스', d: '불리할 때 찾아오는 행운! 나보다 부자인 사람의 자산 일부를 가져와요.', m: ['#개인전', '1등에게는 나오지 않아요.', '나보다 총 자산(돈+땅+건물)이 많은 사람에게서만 가져와요.', '나와 차이가 300만원 이내인 사람은 제외해요.', '가져오는 비율: 대상 1명이면 30%, 2명이면 각 20%, 3명이면 각 15%', '#나올 확률 (황금열쇠를 뽑을 때)', '바로 앞 등수보다 300만원 이상 뒤지면 70%', '그 외에 상대 평균의 75% 미만이면 5% (순위 아래쪽 절반만)', '70%일 때는 주사위로 황금열쇠 칸에 닿을 확률도 3배', '#모둠전', '4등 이하 모둠만 나와요.', '나보다 순위가 높은 모든 모둠의 총 자산 15%씩 가져와요.', '차이가 300만원 이내인 모둠은 제외하고, 가져올 모둠이 없으면 아무 일도 없어요.'], f: 'comeback', ic: 'medal' }
 ];
 
 /* ---------- icons (inline SVG) ---------- */
@@ -4649,13 +4663,13 @@ function renderAction(s) {
 function cardHTML(c, pid) {
   const amt = c.f === 'gain' ? `<div class="amt plus">+${won(c.a * PRIZE_MULT)}</div>` : c.f === 'lose' ? `<div class="amt minus">−${won(c.a)}</div>` : '';
   return `<div class="face back"><div class="key-emblem">${ICON.key}</div><b>황금열쇠</b></div>
-    <div class="face front"><div class="ribbon">황금열쇠</div><div class="ic">${ICON[c.ic] || ICON.key}</div><h3>${c.t}</h3><p>${c.d}</p>${amt}${c.keep ? '<div class="keep">보관 카드</div>' : ''}
+    <div class="face front"><div class="ribbon">황금열쇠</div><div class="ic">${ICON[c.ic] || ICON.key}</div><h3>${c.t}</h3><p>${c.d}</p>${c.m ? `<div class="more">${c.m.map(x => x[0] === '#' ? `<h4>${x.slice(1)}</h4>` : `<div class="li">${x}</div>`).join('')}</div>` : ''}${amt}${c.keep ? '<div class="keep">보관 카드</div>' : ''}
     <button class="btn gold" data-act="ok" hidden>확인</button><div class="shine"></div></div>`;
 }
 function openCard(cid, pid, animate) {
   closeCardNow();
   const st = $('#cardStage'); st.innerHTML = '<div class="dim"></div><div class="rays"></div>'; st.classList.add('on');
-  const c = CARDS[cid]; const el = document.createElement('div'); el.className = 'gk'; el.innerHTML = cardHTML(c, pid); el.dataset.c = cid;
+  const c = CARDS[cid]; const el = document.createElement('div'); el.className = c.m ? 'gk long' : 'gk'; el.innerHTML = cardHTML(c, pid); el.dataset.c = cid;
   st.appendChild(el); cardOpen = el;
   requestAnimationFrame(() => st.classList.add('show'));
   const w = el.offsetWidth, h = el.offsetHeight, cx = innerWidth / 2 - w / 2, cy = innerHeight / 2 - h / 2;
@@ -4745,7 +4759,7 @@ const RULES = `<div class="rules"><h3>원조 부루마불 규칙</h3>
 <h4>주사위</h4><p>주사위 2개를 굴려 나온 합만큼 앞으로 가요. 더블이면 한 번 더! 더블이 3번 연속이면 무인도로 가요.</p>
 <h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 다음 다시 자기 땅에 멈추면 건물을 지을 수 있어요(남의 땅을 인수했을 땐 바로 지을 수 있어요). 건물은 별장 1개 → 별장 2개 → 빌딩 → 호텔 중 한 가지 단계만 골라 짓고, 나중에 위 단계로 업그레이드할 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
 <h4>통행료</h4><p>남의 땅에 멈추면 통행료를 내요. 통행료와 별도로 통행료의 5배를 내면 그 땅을 인수하고 바로 건물을 지을 수 있어요(호텔과 특수 지역은 인수 불가). 돈이 모자라면 땅을 여러 곳 골라 은행에 산 값의 70%로 한 번에 팔 수 있고, 그래도 안 되면 파산이에요.</p>
-<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 바로 앞 등수보다 총 자산이 300만원 이상 뒤지면 70% 확률로 나오고, 그때는 주사위로 황금열쇠 칸에 닿을 확률도 3배가 돼요. 나보다 자산이 많은 사람에게서만 받되, 차이가 300만원 이내인 사람은 제외해요. 모둠전은 4등 이하 모둠이 위 모둠들의 15%씩을 가져가요. 그런 사람이 1명이면 그 사람 총 자산(돈+땅+건물)의 30%, 2명이면 각각 20%, 3명이면 각각 15%예요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
+<h4>역전 찬스</h4><p>불리할 때 황금열쇠에서 나오는 행운 카드예요. 나보다 총 자산이 많은 사람에게서 일부를 가져와요(차이가 300만원 이내인 사람은 제외). 1등에게는 나오지 않아요.<br>• 비율: 대상 1명 30%, 2명 각 20%, 3명 각 15%<br>• 확률: 바로 앞 등수보다 300만원 이상 뒤지면 70%(이때 주사위로 황금열쇠 칸에 닿을 확률도 3배), 상대 평균의 75% 미만이면 5%<br>• 모둠전: 4등 이하 모둠만, 위 모둠 전부에게서 15%씩</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
 <h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 40턴이 지나도 승부가 안 나면, 또는 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
 function showMenu() {
   const host = Net.mode === 'host', local = Net.mode === 'local';
@@ -5148,7 +5162,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2246';
+const BUILD = '1221-2317';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
