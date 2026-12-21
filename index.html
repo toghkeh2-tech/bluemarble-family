@@ -303,6 +303,8 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 
 .pc .ex .ta,.pc .ex .pv{white-space:nowrap;font-size:9.5px}.pc .ex .bl span{display:inline-block;white-space:nowrap;margin:0 3px}.pc .ex *{overflow-wrap:normal!important}
 
+.pc .ex .gp{white-space:nowrap;font-size:9.5px;font-weight:800}.pc .ex .gp.up{color:#c0392b}.pc .ex .gp.dn{color:#1f6fd6}.pc .ex .gp.me{color:#8a7a52}
+
 </style>
 </head>
 <body>
@@ -2728,8 +2730,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2132"></script>
-<script src="data2.js?v=1221-2132"></script>
+<script src="data.js?v=1221-2142"></script>
+<script src="data2.js?v=1221-2142"></script>
 <script>
 (() => {
 'use strict';
@@ -3260,8 +3262,8 @@ async function takeTurn(p) {
   }
 }
 
-async function salary(p) { p.money += SALARY; await commit({ k: 'money', from: 'bank', to: p.id, amt: SALARY, label: '월급' }); await startBuild(p); }
-/* 출발칸에 돌아오면: 내 땅 중 하나를 골라 건물을 올릴 수 있어요 */
+async function salary(p) { p.money += SALARY; await commit({ k: 'money', from: 'bank', to: p.id, amt: SALARY, label: '월급' }); }
+/* 출발칸에 '도착'하면(지나가기만 하면 안 됨): 내 땅 중 하나를 골라 건물을 올릴 수 있어요 */
 async function startBuild(p) {
   if (p.out || S.phase !== 'play') return;
   const lots = Object.keys(S.own).map(Number).filter(i => { const o = S.own[i], sp = SP[i]; return o.o === p.id && sp.t === 'city' && lvOf(o) < 4 && p.money >= lvCum(sp, lvOf(o) + 1) - lvCum(sp, lvOf(o)); }).sort((a, b) => a - b);
@@ -3291,6 +3293,7 @@ async function land(p) {
   const i = p.pos, sp = SP[i];
   switch (sp.t) {
     case 'city': case 'spot': return landProp(p, i);
+    case 'start': return startBuild(p);
     case 'key': return drawKey(p);
     case 'island': p.island = ISLAND_TURNS; await commit({ k: 'toast', text: '무인도 도착! 3턴 쉬어요 (더블이면 탈출)', tone: 'bad' }); return;
     case 'fundPay': await commit({ k: 'toast', text: '사회복지기금 15만원을 내요' }); await pay(p, 'fund', FUNDPAY); return;
@@ -3488,7 +3491,7 @@ async function applyCard(p, c) {
       if (!amt) { await commit({ k: 'toast', text: '건물이 없어서 낼 돈이 없어요!', tone: 'good' }); return; }
       await pay(p, 'bank', amt, c.t); return;
     }
-    case 'go': await walkTo(p, c.to, true); if (c.to !== 0) await land(p); return;
+    case 'go': await walkTo(p, c.to, true); await land(p); return;
     case 'island': {   // 앞으로 걸어서 이동: 출발지를 지나면 월급
       await commit({ k: 'toast', text: '폭풍! 무인도로 떠내려가요', tone: 'bad' });
       await walkTo(p, ISLAND, true); p.island = ISLAND_TURNS;
@@ -4390,7 +4393,12 @@ function tileTap(i) {
 const tileEl = i => ({ getBoundingClientRect: () => Scene3D.tileRect(i) });
 
 /* ---------- players ---------- */
+const mw = n => { const m = Math.round(Math.abs(n) / 10000); return m >= 10000 ? (m / 10000).toFixed(1).replace('.0', '') + '억' : m + '만'; };
 function renderPlayers(s) {
+  const asset = {}, alive = s.players.filter(x => !x.out); s.players.forEach(x => asset[x.id] = assetsOf(x, s.own));
+  const rankOf = id => 1 + alive.filter(x => asset[x.id] > asset[id]).length;
+  const viewer = Net.mode === 'local' ? (s.phase === 'play' ? s.order[s.turn] : null) : (myIds.find(i => !VP(i).out) || myIds[0]);
+  const vp = viewer && VP(viewer);
   const box = $('#players'); const ids = s.order.length ? s.order : s.players.map(p => p.id);
   box.style.setProperty('--n', ids.length);
   const curId = s.phase === 'play' ? s.order[s.turn] : null;
@@ -4409,7 +4417,7 @@ function renderPlayers(s) {
     el.querySelector('.deeds').innerHTML = mine.map(i => `<i style="--c:${tileColor(i)}"></i>`).join('');
     { let h = 0, b = 0, v1 = 0, v2 = 0; mine.forEach(i => { const o = s.own[i]; if (o.h) h++; else if (o.b) b++; else if (o.v === 2) v2++; else if (o.v === 1) v1++; });
       const bl = [h && `호텔 ${h}`, b && `빌딩 ${b}`, v2 && `별장② ${v2}`, v1 && `별장① ${v1}`].filter(Boolean).map(x => `<span>${x}</span>`).join('') || '<span>건물 없음</span>';
-      el.querySelector('.ex').innerHTML = `<div class="ta">총 자산 <b>${won(assetsOf(p, s.own))}</b></div><div class="pv">부동산 ${won(assetsOf(p, s.own) - p.money)}</div><div class="bl">${bl}</div>`; }
+      el.querySelector('.ex').innerHTML = `<div class="ta">${p.out ? '' : rankOf(id) + '등 · '}총 <b>${mw(assetsOf(p, s.own))}</b></div><div class="pv">부동산 ${mw(assetsOf(p, s.own) - p.money)}</div>${vp && !p.out ? `<div class="gp ${id === viewer ? 'me' : asset[id] > asset[viewer] ? 'up' : 'dn'}">${id === viewer ? '(기준)' : '격차 ' + (asset[id] > asset[viewer] ? '+' : '−') + mw(asset[id] - asset[viewer])}</div>` : ''}<div class="bl">${bl}</div>`; }
     let st = '';
     if (p.out) st += '<b>파산</b>';
     if (p.island > 0) st += `<b class="isl">무인도 ${p.island}</b>`;
@@ -4486,7 +4494,7 @@ function renderAction(s) {
     }
     case 'pickbuild': {
       const key = s.seq + ':pk'; if (pkSel.key !== key) pkSel = { key, i: -1 };
-      h += `<div class="sub2"><b style="color:#1b1712;font-size:16px">출발칸에 돌아왔어요!</b> 내 땅 중 한 곳을 골라 건물을 올릴 수 있어요. (가진 돈 ${won(p.money)})</div>
+      h += `<div class="sub2"><b style="color:#1b1712;font-size:16px">출발칸에 도착했어요!</b> 내 땅 중 한 곳을 골라 건물을 올릴 수 있어요. (가진 돈 ${won(p.money)})</div>
         <div class="sell-list">${pr.lots.map(i => { const sp = SP[i], o = s.own[i], L = lvOf(o), on = pkSel.i === i; return `<div class="sell-item${on ? ' on' : ''}" data-pk="${i}" style="${on ? 'outline:3px solid #ffb300;background:#fff6d8' : ''};cursor:pointer"><i style="--c:${tileColor(i)};display:inline-block;width:10px;height:14px;border-radius:2px;background:var(--c);margin-right:6px"></i><b>${sp.n}</b> <small>${L ? LV_NAME[L] + ' → 업그레이드' : '빈 땅 → 건물 짓기'}</small></div>`; }).join('')}</div>
         <div class="btns"><button class="btn" data-act="pass" ${dis}>다음에</button><button class="btn gold" data-act="pick" ${pkSel.i >= 0 ? dis : 'disabled'}>여기에 짓기</button></div>`;
       break;
@@ -5009,7 +5017,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2132';
+const BUILD = '1221-2142';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
