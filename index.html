@@ -2728,8 +2728,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2053"></script>
-<script src="data2.js?v=1221-2053"></script>
+<script src="data.js?v=1221-2104"></script>
+<script src="data2.js?v=1221-2104"></script>
 <script>
 (() => {
 'use strict';
@@ -3424,11 +3424,15 @@ async function drawKey(p) {
   await applyCard(p, c);
 }
 const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.40, COMEBACK_GAP = 3000000;
-/* 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 30%, 그냥 불리하면 5% */
+/* 평균 이상이면 0%. 평균 미만 중 가장 부자와 300만원 이상 차이면 40%, 상대 평균의 75% 미만이면 5% */
 function comebackRate(p) {
   const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return 0;
-  const top = Math.max(...others.map(x => assetsOf(x, S.own)));
-  if (top - assetsOf(p, S.own) >= COMEBACK_GAP) return COMEBACK_BIG_RATE;
+  const mine = assetsOf(p, S.own), as = others.map(x => assetsOf(x, S.own));
+  const avg = as.reduce((a, x) => a + x, 0) / as.length, top = Math.max(...as);
+  const richer = as.filter(x => x > mine).length, n = as.length + 1;
+  if (richer < n / 2) return 0;                                // 상위권(1등 포함)은 절대 안 나옴
+  if (mine >= avg) return 0;                                   // 평균 이상이면 절대 안 나옴 (이기고 있는 쪽 제외)
+  if (top - mine >= COMEBACK_GAP) return COMEBACK_BIG_RATE;
   return isBehind(p) ? COMEBACK_RATE : 0;
 }
 /* 불리한 쪽: 상대들의 평균 자산(현금+부동산)의 75%에도 못 미칠 때 */
@@ -4954,7 +4958,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, endByAssets, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, endByAssets, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -4972,7 +4976,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2053';
+const BUILD = '1221-2104';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
