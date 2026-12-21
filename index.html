@@ -2728,8 +2728,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2109"></script>
-<script src="data2.js?v=1221-2109"></script>
+<script src="data.js?v=1221-2132"></script>
+<script src="data2.js?v=1221-2132"></script>
 <script>
 (() => {
 'use strict';
@@ -2737,7 +2737,7 @@ var qrcode = function() {
    부루마불 — 원조(씨앗사) 규칙 데이터
    ========================================================= */
 const K = 1000;
-const MAX_ROUND = 40, PRIZE_MULT = 10;
+const MAX_ROUND = 40, PRIZE_MULT = 10, REPAIR_MULT = 10;
 const SALARY = 800000;      // 출발 통과 월급 80만원
 const FUNDPAY = 150000;     // 사회복지기금 납부 15만원
 const SPACEFEE = 200000;    // 우주여행 컬럼비아호 탑승료 20만원
@@ -2795,7 +2795,7 @@ const CARDS = [
   { t: '과속 운전 벌금', d: '과속 운전으로 벌금을 내요.', f: 'lose', a: 50000, ic: 'car' },
   { t: '건물 수리비', d: '가진 건물을 수리해요. 호텔 10만, 빌딩 6만, 별장 3만원씩 내요.', f: 'repair', r: [100000, 60000, 30000], ic: 'house' },
   { t: '정기 종합 소득세', d: '세금을 내요. 호텔 15만, 빌딩 10만, 별장 3만원씩 내요.', f: 'repair', r: [150000, 100000, 30000], ic: 'house' },
-  { t: '방범비', d: '건물 방범비를 내요. 호텔 5만, 빌딩 3만, 별장 1만원씩 내요.', f: 'repair', r: [50000, 30000, 10000], ic: 'house' },
+  { t: '방범비', d: '건물 방범비를 내요. 호텔 50만, 빌딩 30만, 별장 10만원씩 내요.', f: 'repair', r: [50000, 30000, 10000], ic: 'house' },
   { t: '고속도로', d: '출발지까지 곧장 달려가요. 월급도 받아요.', f: 'go', to: 0, ic: 'car' },
   { t: '무인도 표류', d: '폭풍을 만나 무인도로 떠내려가요. 3턴 쉬어요.', f: 'island', ic: 'island' },
   { t: '사회복지기금 배당', d: '사회복지기금 접수처로 가서 모인 기금을 받아요.', f: 'go', to: FUNDGET, ic: 'coin' },
@@ -2810,6 +2810,7 @@ const CARDS = [
   { t: '뒤로 두 칸', d: '깜빡한 물건이 있어요! 뒤로 두 칸 이동해요.', f: 'back', n: 2, ic: 'back' },
   { t: '뒤로 세 칸', d: '길을 잃었어요. 뒤로 세 칸 이동해요.', f: 'back', n: 3, ic: 'back' },
   { t: '반액 대매출', d: '가진 땅 중 가장 비싼 곳을 은행에 반값에 팔아요.', f: 'half', ic: 'house' },
+  { t: '세금 납부', d: '1등의 책임! 총 자산의 10%를 세금으로 내요.', f: 'tax', ic: 'coin' },
   { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 나보다 자산이 많은 사람에게서 총 자산의 일부를 받아내요.', f: 'comeback', ic: 'medal' }
 ];
 
@@ -3259,7 +3260,15 @@ async function takeTurn(p) {
   }
 }
 
-async function salary(p) { p.money += SALARY; await commit({ k: 'money', from: 'bank', to: p.id, amt: SALARY, label: '월급' }); }
+async function salary(p) { p.money += SALARY; await commit({ k: 'money', from: 'bank', to: p.id, amt: SALARY, label: '월급' }); await startBuild(p); }
+/* 출발칸에 돌아오면: 내 땅 중 하나를 골라 건물을 올릴 수 있어요 */
+async function startBuild(p) {
+  if (p.out || S.phase !== 'play') return;
+  const lots = Object.keys(S.own).map(Number).filter(i => { const o = S.own[i], sp = SP[i]; return o.o === p.id && sp.t === 'city' && lvOf(o) < 4 && p.money >= lvCum(sp, lvOf(o) + 1) - lvCum(sp, lvOf(o)); }).sort((a, b) => a - b);
+  if (!lots.length) return;
+  const a = await ask(p, { kind: 'pickbuild', lots }, ['pick', 'pass']);
+  const i = a.i | 0; if (a.type === 'pick' && lots.includes(i)) await buildOffer(p, i);
+}
 async function walk(p, n) {
   const path = []; let passed = false;
   for (let k = 0; k < n; k++) { p.pos = (p.pos + 1) % 40; path.push(p.pos); if (p.pos === 0) passed = true; }
@@ -3411,9 +3420,10 @@ async function endGame() {
 
 /* ---------- 황금열쇠 ---------- */
 async function drawKey(p) {
-  if (!S.deck.length) S.deck = shuffle(CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback'));
+  if (!S.deck.length) S.deck = shuffle(CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback' && CARDS[i].f !== 'tax'));
   const CB = CARDS.findIndex(x => x.f === 'comeback');
-  const id = (Math.random() < comebackRate(p)) ? CB : S.deck.shift(), c = CARDS[id];
+  const TX = CARDS.findIndex(x => x.f === 'tax');
+  const id = (Math.random() < comebackRate(p)) ? CB : (isLeader(p) && Math.random() < TAX_RATE) ? TX : S.deck.shift(), c = CARDS[id];
   S.prompt = { pid: p.id, kind: 'card', c: id };
   await commit({ k: 'card', c: id, pid: p.id });
   await waitAct(p.id, ['ok'], 12000);
@@ -3422,6 +3432,12 @@ async function drawKey(p) {
   if (c.f === 'pass') p.pass++;
   await commit({ k: 'cardClose', pid: p.id, keep: !!c.keep });
   await applyCard(p, c);
+}
+const TAX_RATE = 0.10, TAX_PCT = 0.10;
+/* 총 자산 1등(공동 1등 포함)만 세금 카드가 나와요 */
+function isLeader(p) {
+  const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return false;
+  const mine = assetsOf(p, S.own); return others.every(x => assetsOf(x, S.own) <= mine);
 }
 const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.40, COMEBACK_GAP = 3000000;
 /* 평균 이상이면 0%. 평균 미만 중 가장 부자와 300만원 이상 차이면 40%, 상대 평균의 75% 미만이면 5% */
@@ -3444,6 +3460,11 @@ function isBehind(p) {
 const propValue = (pl) => Object.keys(S.own).filter(i => S.own[i].o === pl.id).reduce((a, i) => a + fullValue(+i, S.own[i]), 0);
 async function applyCard(p, c) {
   switch (c.f) {
+    case 'tax': {
+      const amt = Math.floor(assetsOf(p, S.own) * TAX_PCT / 1000) * 1000;
+      await commit({ k: 'toast', text: `1등 세금! 총 자산의 10%(${won(amt)})를 내요`, tone: 'bad' });
+      if (amt > 0) await pay(p, 'bank', amt, '세금'); return;
+    }
     case 'comeback': {
       await commit({ k: 'toast', text: '역전 찬스! 나보다 부자인 사람 총 자산의 일부를 받아요', tone: 'good', big: 1 });
       const myA = assetsOf(p, S.own);   // 나보다 자산이 많은 사람에게서만 받아요
@@ -3463,7 +3484,7 @@ async function applyCard(p, c) {
     case 'repair': {
       let h = 0, b = 0, v = 0;
       for (const o of Object.values(S.own)) if (o.o === p.id) { h += o.h; b += o.b; v += o.v; }
-      const amt = h * c.r[0] + b * c.r[1] + v * c.r[2];
+      const amt = (h * c.r[0] + b * c.r[1] + v * c.r[2]) * (c.t === '방범비' ? REPAIR_MULT : 1);
       if (!amt) { await commit({ k: 'toast', text: '건물이 없어서 낼 돈이 없어요!', tone: 'good' }); return; }
       await pay(p, 'bank', amt, c.t); return;
     }
@@ -4279,7 +4300,7 @@ const Scene3D = (() => {
    ========================================================= */
 let view = null, Q = [], pumping = false, pendingSeq = -1;
 const shown = {};          // 화면에 표시 중인 돈
-let bsel = { lv: 0, key: '' }, spaceSel = -1, sellSel = { key: '', set: [] };
+let pkSel = { key: '', i: -1 }, bsel = { lv: 0, key: '' }, spaceSel = -1, sellSel = { key: '', set: [] };
 let cardOpen = null;       // 열린 황금열쇠 카드 element
 let builtSig = {};
 
@@ -4433,7 +4454,7 @@ function renderAction(s) {
   const dis = busy ? 'disabled' : '';
   if (mine && pr.kind === 'roll' && window.__lastTurnSeq !== s.seq) { window.__lastTurnSeq = s.seq; if (!diceAnimating) { Sfx.yourTurn(); Voice.line('turn'); } }
   if (!mine) {
-    const doing = { roll: '주사위를 굴리려고 해요', buy: `${SP[p.pos].n} 땅을 살지 고민 중`, build: '건물을 지을지 고민 중', usePass: '우대권을 쓸지 고민 중', takeover: '땅을 인수할지 고민 중', space: '우주여행 목적지를 고르는 중', debt: '돈을 마련하는 중', card: '황금열쇠를 읽는 중' }[pr.kind] || '';
+    const doing = { roll: '주사위를 굴리려고 해요', buy: `${SP[p.pos].n} 땅을 살지 고민 중`, build: '건물을 지을지 고민 중', pickbuild: '건물 지을 땅을 고르는 중', usePass: '우대권을 쓸지 고민 중', takeover: '땅을 인수할지 고민 중', space: '우주여행 목적지를 고르는 중', debt: '돈을 마련하는 중', card: '황금열쇠를 읽는 중' }[pr.kind] || '';
     box.innerHTML = `${who}<div class="sub2 dots">${doing}</div>`; return;
   }
   let h = who;
@@ -4461,6 +4482,13 @@ function renderAction(s) {
       const total = bsel.lv ? lvCum(sp, bsel.lv) - lvCum(sp, L) : 0;
       h += `<div class="sub2"><b style="color:#1b1712;font-size:16px">${sp.n}</b>에 ${L ? '건물을 업그레이드할까요?' : '건물을 지을까요?'} 한 가지만 고를 수 있어요 (가진 돈 ${won(p.money)})</div><div class="bopts">${opts}</div><div class="total"><span>건설비</span><span>${won(total)}</span></div>
       <div class="btns"><button class="btn" data-act="pass" ${dis}>다음에</button><button class="btn gold" data-act="build" ${total ? dis : 'disabled'}>${bsel.lv ? LV_NAME[bsel.lv] + ' 짓기' : '짓기'}</button></div>`;
+      break;
+    }
+    case 'pickbuild': {
+      const key = s.seq + ':pk'; if (pkSel.key !== key) pkSel = { key, i: -1 };
+      h += `<div class="sub2"><b style="color:#1b1712;font-size:16px">출발칸에 돌아왔어요!</b> 내 땅 중 한 곳을 골라 건물을 올릴 수 있어요. (가진 돈 ${won(p.money)})</div>
+        <div class="sell-list">${pr.lots.map(i => { const sp = SP[i], o = s.own[i], L = lvOf(o), on = pkSel.i === i; return `<div class="sell-item${on ? ' on' : ''}" data-pk="${i}" style="${on ? 'outline:3px solid #ffb300;background:#fff6d8' : ''};cursor:pointer"><i style="--c:${tileColor(i)};display:inline-block;width:10px;height:14px;border-radius:2px;background:var(--c);margin-right:6px"></i><b>${sp.n}</b> <small>${L ? LV_NAME[L] + ' → 업그레이드' : '빈 땅 → 건물 짓기'}</small></div>`; }).join('')}</div>
+        <div class="btns"><button class="btn" data-act="pass" ${dis}>다음에</button><button class="btn gold" data-act="pick" ${pkSel.i >= 0 ? dis : 'disabled'}>여기에 짓기</button></div>`;
       break;
     }
     case 'usePass':
@@ -4896,7 +4924,7 @@ function goHome() {
 
 /* ---------- click delegation ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('button,[data-close],.pc,[data-sel]'); if (!t) return;
+  const t = e.target.closest('button,[data-close],.pc,[data-sel],[data-pk]'); if (!t) return;
   Sfx.unlock();
   if (t.matches('[data-close]')) { closeModal(); return; }
   if (t.dataset.back !== undefined) { goHome(); return; }
@@ -4907,11 +4935,13 @@ document.addEventListener('click', e => {
     if (t.disabled) return;
     if (act === 'buy') Sfx.coin();
     if (act === 'spacego') { sendAct({ type: 'space', to: spaceSel }); spaceSel = -1; return; }
+    if (act === 'pick') { sendAct({ type: 'pick', i: pkSel.i }); pkSel = { key: '', i: -1 }; return; }
     if (act === 'build') { sendAct({ type: 'build', lv: bsel.lv }); return; }
     if (act === 'sellsel') { sendAct({ type: 'sell', is: sellSel.set.slice() }); sellSel = { key: '', set: [] }; return; }
     if (act === 'bankrupt') { openModal(`<h3>정말 파산할까요?</h3><p>가진 돈은 모두 넘어가고 땅은 은행으로 돌아가요.</p><div class="menu"><button class="btn red" data-m="bankrupt">파산하기</button><button class="btn" data-close>취소</button></div>`); return; }
     sendAct({ type: act }); return;
   }
+  if (t.dataset.pk !== undefined) { pkSel.i = +t.dataset.pk; Sfx.hop(); renderAction(view); return; }
   if (t.dataset.sel !== undefined) { const i = +t.dataset.sel, k = sellSel.set.indexOf(i); if (k >= 0) sellSel.set.splice(k, 1); else sellSel.set.push(i); Sfx.hop(); renderAction(view); return; }
   if (t.dataset.bs) {
     const k = t.dataset.bs;
@@ -4961,7 +4991,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, endByAssets, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -4979,7 +5009,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2109';
+const BUILD = '1221-2132';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
