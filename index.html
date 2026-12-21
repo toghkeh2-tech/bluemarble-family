@@ -299,6 +299,10 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 
 .pc .ex{margin-top:2px;font-size:10px;line-height:1.25;color:#6b5a3a;text-align:center}.pc .ex .ta b{color:#b2364a}.pc .ex .bl{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+.pc .ex{grid-column:1/3;min-width:0;width:100%}.pc .ex .pv{color:#2d6a4f;font-weight:700}.pc .ex .bl{white-space:normal;overflow:visible;text-overflow:clip;font-size:9.5px}.pc .ex *{overflow-wrap:anywhere}
+
+.pc .ex .ta,.pc .ex .pv{white-space:nowrap;font-size:9.5px}.pc .ex .bl span{display:inline-block;white-space:nowrap;margin:0 3px}.pc .ex *{overflow-wrap:normal!important}
+
 </style>
 </head>
 <body>
@@ -2724,8 +2728,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2034"></script>
-<script src="data2.js?v=1221-2034"></script>
+<script src="data.js?v=1221-2053"></script>
+<script src="data2.js?v=1221-2053"></script>
 <script>
 (() => {
 'use strict';
@@ -2733,7 +2737,7 @@ var qrcode = function() {
    부루마불 — 원조(씨앗사) 규칙 데이터
    ========================================================= */
 const K = 1000;
-const MAX_ROUND = 30, PRIZE_MULT = 10;
+const MAX_ROUND = 40, PRIZE_MULT = 10;
 const SALARY = 800000;      // 출발 통과 월급 80만원
 const FUNDPAY = 150000;     // 사회복지기금 납부 15만원
 const SPACEFEE = 200000;    // 우주여행 컬럼비아호 탑승료 20만원
@@ -2806,7 +2810,7 @@ const CARDS = [
   { t: '뒤로 두 칸', d: '깜빡한 물건이 있어요! 뒤로 두 칸 이동해요.', f: 'back', n: 2, ic: 'back' },
   { t: '뒤로 세 칸', d: '길을 잃었어요. 뒤로 세 칸 이동해요.', f: 'back', n: 3, ic: 'back' },
   { t: '반액 대매출', d: '가진 땅 중 가장 비싼 곳을 은행에 반값에 팔아요.', f: 'half', ic: 'house' },
-  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 상대 부동산 가치의 20%를 받아내요.', f: 'comeback', ic: 'medal' }
+  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 상대 총 자산의 30%를 받아내요.', f: 'comeback', ic: 'medal' }
 ];
 
 /* ---------- icons (inline SVG) ---------- */
@@ -3419,7 +3423,7 @@ async function drawKey(p) {
   await commit({ k: 'cardClose', pid: p.id, keep: !!c.keep });
   await applyCard(p, c);
 }
-const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.30, COMEBACK_GAP = 3000000;
+const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.40, COMEBACK_GAP = 3000000;
 /* 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 30%, 그냥 불리하면 5% */
 function comebackRate(p) {
   const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return 0;
@@ -3437,10 +3441,10 @@ const propValue = (pl) => Object.keys(S.own).filter(i => S.own[i].o === pl.id).r
 async function applyCard(p, c) {
   switch (c.f) {
     case 'comeback': {
-      await commit({ k: 'toast', text: '역전 찬스! 상대 부동산 가치의 20%를 받아요', tone: 'good', big: 1 });
+      await commit({ k: 'toast', text: '역전 찬스! 상대 총 자산의 30%를 받아요', tone: 'good', big: 1 });
       for (const o of S.players) {
         if (o === p || o.out || p.out || S.phase !== 'play') continue;
-        const amt = Math.floor(propValue(o) * 0.2 / 1000) * 1000; if (amt <= 0) continue;
+        const amt = Math.floor(assetsOf(o, S.own) * 0.3 / 1000) * 1000; if (amt <= 0) continue;
         await pay(o, p, amt, '역전 찬스');
       }
       return;
@@ -4376,8 +4380,8 @@ function renderPlayers(s) {
     const mine = Object.keys(s.own).filter(i => s.own[i].o === id).map(Number).sort((a, b) => a - b);
     el.querySelector('.deeds').innerHTML = mine.map(i => `<i style="--c:${tileColor(i)}"></i>`).join('');
     { let h = 0, b = 0, v1 = 0, v2 = 0; mine.forEach(i => { const o = s.own[i]; if (o.h) h++; else if (o.b) b++; else if (o.v === 2) v2++; else if (o.v === 1) v1++; });
-      const bl = [h && `호텔 ${h}`, b && `빌딩 ${b}`, v2 && `별장② ${v2}`, v1 && `별장① ${v1}`].filter(Boolean).join(' · ') || '건물 없음';
-      el.querySelector('.ex').innerHTML = `<div class="ta">총 자산 <b>${won(assetsOf(p, s.own))}</b></div><div class="bl">${bl}</div>`; }
+      const bl = [h && `호텔 ${h}`, b && `빌딩 ${b}`, v2 && `별장② ${v2}`, v1 && `별장① ${v1}`].filter(Boolean).map(x => `<span>${x}</span>`).join('') || '<span>건물 없음</span>';
+      el.querySelector('.ex').innerHTML = `<div class="ta">총 자산 <b>${won(assetsOf(p, s.own))}</b></div><div class="pv">부동산 ${won(assetsOf(p, s.own) - p.money)}</div><div class="bl">${bl}</div>`; }
     let st = '';
     if (p.out) st += '<b>파산</b>';
     if (p.island > 0) st += `<b class="isl">무인도 ${p.island}</b>`;
@@ -4575,8 +4579,8 @@ const RULES = `<div class="rules"><h3>원조 부루마불 규칙</h3>
 <h4>주사위</h4><p>주사위 2개를 굴려 나온 합만큼 앞으로 가요. 더블이면 한 번 더! 더블이 3번 연속이면 무인도로 가요.</p>
 <h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 다음 다시 자기 땅에 멈추면 건물을 지을 수 있어요(남의 땅을 인수했을 땐 바로 지을 수 있어요). 건물은 별장 1개 → 별장 2개 → 빌딩 → 호텔 중 한 가지 단계만 골라 짓고, 나중에 위 단계로 업그레이드할 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
 <h4>통행료</h4><p>남의 땅에 멈추면 통행료를 내요. 통행료와 별도로 통행료의 5배를 내면 그 땅을 인수하고 바로 건물을 지을 수 있어요(호텔과 특수 지역은 인수 불가). 돈이 모자라면 땅을 여러 곳 골라 은행에 산 값의 70%로 한 번에 팔 수 있고, 그래도 안 되면 파산이에요.</p>
-<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 30% 확률로 나와요. 상대 부동산 가치의 20%를 받아요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
-<h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 30턴이 지나도 승부가 안 나면, 또는 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
+<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 40% 확률로 나와요. 상대 총 자산(돈+땅+건물)의 30%를 받아요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
+<h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 40턴이 지나도 승부가 안 나면, 또는 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
 function showMenu() {
   const host = Net.mode === 'host', local = Net.mode === 'local';
   openModal(`<h3>메뉴</h3><div class="menu">
@@ -4595,7 +4599,7 @@ function renderOver(s) {
   if (st.classList.contains('on')) return;
   const rank = (s.rank || []).map(id => VP(id)).filter(Boolean);
   const w = rank[0];
-  st.innerHTML = `<div class="dim"></div><div class="rays"></div><div class="over-box"><div class="crown">${s.winKind === 'tour' ? '관광지 독점 우승' : s.winKind === 'line' ? '라인 독점 우승' : s.winKind === 'turns' ? '30턴 종료 · 총 자산 우승' : '우승'}</div>${pawnSVG(w.color, 'big')}<h3>${esc(w.name)}</h3>
+  st.innerHTML = `<div class="dim"></div><div class="rays"></div><div class="over-box"><div class="crown">${s.winKind === 'tour' ? '관광지 독점 우승' : s.winKind === 'line' ? '라인 독점 우승' : s.winKind === 'turns' ? '40턴 종료 · 총 자산 우승' : '우승'}</div>${pawnSVG(w.color, 'big')}<h3>${esc(w.name)}</h3>
     <table class="ptable">${rank.map((p, k) => `<tr><td>${k + 1}등 · ${esc(p.name)}</td><td>${p.out ? '파산' : won(assetsOf(p, s.own))}</td></tr>`).join('')}</table>
     <div class="btns one" style="margin-top:14px;display:grid;gap:10px">${Net.mode !== 'guest' ? '<button class="btn gold" data-act="newgame">같은 사람들과 새 게임</button>' : ''}<button class="btn" data-act="closeover">보드 보기</button></div></div>`;
   st.classList.add('on'); requestAnimationFrame(() => st.classList.add('show'));
@@ -4968,7 +4972,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2034';
+const BUILD = '1221-2053';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
