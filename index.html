@@ -2745,8 +2745,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-2217"></script>
-<script src="data2.js?v=1221-2217"></script>
+<script src="data.js?v=1221-2246"></script>
+<script src="data2.js?v=1221-2246"></script>
 <script>
 (() => {
 'use strict';
@@ -2829,7 +2829,7 @@ const CARDS = [
   { t: '뒤로 세 칸', d: '길을 잃었어요. 뒤로 세 칸 이동해요.', f: 'back', n: 3, ic: 'back' },
   { t: '반액 대매출', d: '가진 땅 중 가장 비싼 곳을 은행에 반값에 팔아요.', f: 'half', ic: 'house' },
   { t: '세금 납부', d: '1등의 책임! 총 자산의 10%를 세금으로 내요.', f: 'tax', ic: 'coin' },
-  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 총 자산 1등은 절대 못 받아요. 받는 돈은 나보다 총 자산(돈+땅+건물)이 많은 사람에게서만 가져오되, 나와의 차이가 300만원 이내인 사람은 제외해요(그 사람 돈은 가져오지 않아요). [개인전] 순위가 아래쪽 절반일 때만 가능. 가져올 수 있는 사람이 1명이면 그 사람 자산의 30%, 2명이면 각각 20%, 3명이면 각각 15%. 가장 부자와 300만원 이상 차이 나면 50%, 상대 평균의 75% 미만이면 5% 확률로 나와요. [모둠전] 4등 이하 모둠만 가능. 나보다 순위가 높은 모든 모둠(차이 300만원 이내인 모둠 제외)의 총 자산 15%씩을 받아요. 가져올 모둠이 없으면 아무 일도 없어요. [공통] 총 자산 1등은 이 카드가 아예 나오지 않고, 1등이 받는 세금 카드와는 별개예요.', f: 'comeback', ic: 'medal' }
+  { t: '역전 찬스', d: '불리할 때만 찾아오는 행운! 총 자산 1등은 절대 못 받아요. 받는 돈은 나보다 총 자산(돈+땅+건물)이 많은 사람에게서만 가져오되, 나와의 차이가 300만원 이내인 사람은 제외해요(그 사람 돈은 가져오지 않아요). [개인전] 순위가 아래쪽 절반일 때만 가능. 가져올 수 있는 사람이 1명이면 그 사람 자산의 30%, 2명이면 각각 20%, 3명이면 각각 15%. 바로 앞 등수보다 총 자산이 300만원 이상 뒤지면 황금열쇠에서 70% 확률로 나오고(그때는 황금열쇠 칸에 닿는 주사위도 3배 잘 나와요), 그렇지 않고 상대 평균의 75% 미만이면 5% 확률로 나와요. [모둠전] 4등 이하 모둠만 가능. 나보다 순위가 높은 모든 모둠(차이 300만원 이내인 모둠 제외)의 총 자산 15%씩을 받아요. 가져올 모둠이 없으면 아무 일도 없어요. [공통] 총 자산 1등은 이 카드가 아예 나오지 않고, 1등이 받는 세금 카드와는 별개예요.', f: 'comeback', ic: 'medal' }
 ];
 
 /* ---------- icons (inline SVG) ---------- */
@@ -3280,6 +3280,17 @@ async function gameLoop() {
 }
 
 const d6 = () => 1 + rnd(6);
+/* 바로 앞 등수보다 300만원 이상 뒤진 사람은 황금열쇠 칸에 닿는 주사위 조합이 3배 잘 나와요 */
+function rollDice(p, dbl) {
+  if (p.island > 0 || gapToNext(p) < COMEBACK_GAP) return [d6(), d6()];
+  const pairs = []; let pk = 0;
+  for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) { const k = !(a === b && dbl + 1 === 3) && SP[(p.pos + a + b) % 40].t === 'key'; pairs.push([a, b, k]); if (k) pk++; }
+  const p0 = pk / 36; if (!pk) return [d6(), d6()];
+  const want = Math.min(.95, p0 * KEY_DICE_MULT), wk = want * (1 - p0) / (p0 * (1 - want));   // 열쇠 칸 도착 확률이 정확히 3배가 되도록 가중치 계산
+  let tot = 0; const ws = pairs.map(x => { const w = x[2] ? wk : 1; tot += w; return w; });
+  let r = Math.random() * tot; for (let i = 0; i < pairs.length; i++) { r -= ws[i]; if (r < 0) return [pairs[i][0], pairs[i][1]]; }
+  return [d6(), d6()];
+}
 async function takeTurn(p) {
   if (p.space) { p.space = false; await spaceTravel(p); return; }
   let dbl = 0;
@@ -3289,7 +3300,7 @@ async function takeTurn(p) {
       if (p.island > 0 && p.esc > 0) { p.esc--; p.island = 0; await commit({ k: 'toast', text: '무인도 탈출권 사용! 바로 출발', tone: 'good' }); }
       continue;
     }
-    const d = [d6(), d6()]; S.dice = d;
+    const d = rollDice(p, dbl); S.dice = d;
     const sm0 = d[0] + d[1], dbl0 = d[0] === d[1]; let dest = null;   // 도착 예정 칸 미리 표시용
     if (p.island > 0) dest = dbl0 ? (p.pos + sm0) % 40 : null; else if (dbl0 && dbl + 1 === 3) dest = ISLAND; else dest = (p.pos + sm0) % 40;
     await commit({ k: 'dice', d, pid: p.id, to: dest });
@@ -3472,7 +3483,7 @@ async function endGame() {
 /* ---------- 황금열쇠 ---------- */
 /* 역전/세금 카드는 덱에 안 넣고(조건부로만 등장), 컬럼비아호 카드는 5배로 넣어요 */
 function makeDeck() {
-  const ids = CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback' && CARDS[i].f !== 'tax');
+  const ids = CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback' && CARDS[i].f !== 'tax' && CARDS[i].f !== 'space');
   const col = CARDS.findIndex(c => c.f === 'go' && c.to === COLUMBIA);
   if (col >= 0) for (let k = 0; k < COLUMBIA_EXTRA; k++) ids.push(col);
   return shuffle(ids);
@@ -3481,7 +3492,8 @@ async function drawKey(p) {
   if (!S.deck.length) S.deck = makeDeck();
   const CB = CARDS.findIndex(x => x.f === 'comeback');
   const TX = CARDS.findIndex(x => x.f === 'tax');
-  const id = (Math.random() < comebackRate(p)) ? CB : (isLeader(p) && Math.random() < TAX_RATE) ? TX : S.deck.shift(), c = CARDS[id];
+  const SPC = CARDS.findIndex(x => x.f === 'space');
+  const id = (Math.random() < comebackRate(p)) ? CB : (taxEligible(p) && Math.random() < TAX_RATE) ? TX : (Math.random() < SPACE_CARD_RATE) ? SPC : S.deck.shift(), c = CARDS[id];
   S.prompt = { pid: p.id, kind: 'card', c: id };
   await commit({ k: 'card', c: id, pid: p.id });
   await waitAct(p.id, ['ok'], 12000);
@@ -3493,10 +3505,23 @@ async function drawKey(p) {
 }
 const TAX_RATE = 0.10, TAX_PCT = 0.10;
 /* 총 자산 1등(공동 1등 포함)만 세금 카드가 나와요 */
+/* 바로 앞 등수(나보다 자산이 많은 사람 중 가장 가까운 사람)와의 자산 차이. 앞사람이 없으면 0 */
+function gapToNext(p) {
+  if (p.out) return 0; const mine = assetsOf(p, S.own);
+  const up = S.players.filter(x => x !== p && !x.out).map(x => assetsOf(x, S.own) - mine).filter(d => d > 0);
+  return up.length ? Math.min(...up) : 0;
+}
+/* 세금 카드: 1등이면서 2등과 300만원 이상 벌어졌을 때만 */
+function taxEligible(p) {
+  if (!isLeader(p)) return false; const mine = assetsOf(p, S.own);
+  const sec = Math.max(...S.players.filter(x => x !== p && !x.out).map(x => assetsOf(x, S.own)));
+  return mine - sec >= COMEBACK_GAP;
+}
 function isLeader(p) {
   const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return false;
   const mine = assetsOf(p, S.own); return others.every(x => assetsOf(x, S.own) <= mine);
 }
+const SPACE_CARD_RATE = 0.20, COMEBACK_BIG_RATE_NEXT = 0.70, KEY_DICE_MULT = 3;
 const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.50, COMEBACK_GAP = 3000000;
 /* 평균 이상이면 0%. 평균 미만 중 가장 부자와 300만원 이상 차이면 40%, 상대 평균의 75% 미만이면 5% */
 function comebackRate(p) {
@@ -3506,7 +3531,7 @@ function comebackRate(p) {
   if (S.team) { if (richer < 3) return 0; }                       // 모둠전: 4등 이하만
   else if (richer < n / 2) return 0;                              // 일반: 상위권(1등 포함)은 절대 안 나옴
   if (!as.some(x => x - mine > COMEBACK_GAP)) return 0;           // 나와 300만원 이내 차이뿐이면 가져올 사람이 없어요
-  if (top - mine >= COMEBACK_GAP) return COMEBACK_BIG_RATE;
+  if (gapToNext(p) >= COMEBACK_GAP) return COMEBACK_BIG_RATE_NEXT;   // 바로 앞 등수보다 300만원 이상 뒤지면 70%
   const avg = as.reduce((a, x) => a + x, 0) / as.length;
   return mine < avg * 0.75 ? COMEBACK_RATE : 0;
 }
@@ -4144,6 +4169,12 @@ const Scene3D = (() => {
     const ct = curPid && toks[curPid];
     if (ct && ct.visible) { arrow.visible = arrowRing.visible = true; arrow.position.set(ct.position.x, ct.position.y + 1.18 + Math.sin(tAll * 4) * .09, ct.position.z); arrow.rotation.y += dt * 2; arrowRing.position.set(ct.position.x, TOP + .03, ct.position.z); const s = 1 + Math.sin(tAll * 4) * .1; arrowRing.scale.set(s, s, s); arrowRing.material.color.set(ct.userData.col); arrow.children[0].material.color.set(ct.userData.col); arrow.children[0].material.emissive.set(ct.userData.col); }
     else arrow.visible = arrowRing.visible = false;
+    if (lotSet) lotSet.forEach(i => { const f = frames[i]; if (!f) return; const k = .5 + .5 * Math.sin(tAll * 6 + i * .7), c = i === lotSel ? 0xffd23a : 0xffffff; f.visible = true; f.position.y = TOP + .04; f.material.color.set(c); f.material.emissive.set(c); f.material.emissiveIntensity = .8 + 3 * k; f.scale.setScalar(1 + .03 * k);
+      let g = glows[i]; if (!g) { const t = TILE[i]; g = glows[i] = new T.Group(); g.userData.fill = new T.Mesh(new T.PlaneGeometry(t.sx - .14, t.sz - .14), new T.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: .2, depthWrite: false })); g.userData.fill.rotation.x = -Math.PI / 2; g.userData.fill.position.y = .0;
+        g.userData.out = new T.Mesh(frameGeo(t.sx - .02, t.sz - .02, .11), new T.MeshBasicMaterial({ color: 0xffb800, transparent: true, opacity: .9, depthWrite: false })); g.userData.out.position.y = .004;
+        g.userData.in = new T.Mesh(frameGeo(t.sx - .1, t.sz - .1, .07), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, depthWrite: false })); g.userData.in.position.y = .008;
+        g.add(g.userData.fill, g.userData.out, g.userData.in); g.position.set(t.x, TOP + .05, t.z); g.renderOrder = 20; g.traverse(o => o.renderOrder = 20); scene.add(g); }
+      g.visible = true; g.userData.fill.material.opacity = .06 + .3 * k; g.userData.out.material.opacity = .45 + .55 * k; g.userData.out.material.color.set(i === lotSel ? 0xff5a2a : 0xffb800); g.userData.in.material.color.setRGB(1, 1, .75 + .25 * k); });
     // tile pick pulse
     if (dest && dest.visible) { const k = Math.sin(tAll * 6); dRing.scale.setScalar(1 + .09 * k); dDisc.material.opacity = .24 + .1 * k; dArrow.position.y = 1.05 + .13 * Math.sin(tAll * 5); dArrow.rotation.y = tAll * 2; }
     if (pickOn) rings.forEach((r, i) => { if (!r) return; r.visible = i !== 30; r.material.opacity = i === pickSel ? .95 : .35 + Math.sin(tAll * 5 + i * .5) * .25; r.material.color.set(i === pickSel ? 0xff4b4b : 0xffd23a); });
@@ -4204,6 +4235,8 @@ const Scene3D = (() => {
   }
   api.showDest = (i, colHex) => { const t = TILE[i]; if (!t) return; if (!dest) mkDest(); const col = '#' + new T.Color(colHex || '#ffd23a').convertSRGBToLinear().getHexString(); dRing.material.color.set(col); dDisc.material.color.set(col); dArrow.material.color.set(col); dArrow.material.emissive.set(col); dest.position.set(t.x, TOP, t.z); const sc = Math.min(t.sx, t.sz) > 1.1 ? 1.25 : 1; dest.scale.setScalar(sc); dest.visible = true; clearTimeout(destTimer); destTimer = setTimeout(api.hideDest, 7000); };
   api.hideDest = () => { if (dest) dest.visible = false; clearTimeout(destTimer); };
+  let lotSet = null, lotSel = -1;   // 건물 지을 땅: 하얀 테두리가 반짝반짝
+  const glows = []; api.setLots = (list, sel) => { if (lotSet) lotSet.forEach(i => { const f = frames[i]; if (f) { f.visible = false; f.scale.setScalar(1); } if (glows[i]) glows[i].visible = false; }); lotSet = list && list.length ? list.slice() : null; lotSel = sel; };
   api.setPick = (on, sel) => { pickOn = !!on; pickSel = sel; if (!on) rings.forEach(r => { if (r) { r.visible = false; r.material.opacity = 0; } }); };
   api.setFund = amt => { const n = amt <= 0 ? 0 : Math.min(9, 1 + Math.floor(amt / 100000)); potCoins.forEach((c, k) => c.visible = k < n); };
   let lastS = null;
@@ -4460,11 +4493,12 @@ function renderLobby(s) {
 /* ---------- board (3D) ---------- */
 let boardBuilt = false;
 function buildBoard() { if (boardBuilt) return; boardBuilt = true; Scene3D.onTile = i => tileTap(i); Scene3D.init($('#boardWrap')); }
-function renderTiles(s) { const pick = !!(s.prompt && s.prompt.kind === 'space' && canAct(s.prompt.pid)); Scene3D.setPick(pick, spaceSel); }
+function renderTiles(s) { const pick = !!(s.prompt && s.prompt.kind === 'space' && canAct(s.prompt.pid)); Scene3D.setPick(pick, spaceSel); const pb = s.prompt && s.prompt.kind === 'pickbuild' && canAct(s.prompt.pid); Scene3D.setLots(pb ? s.prompt.lots : null, pkSel.key === s.seq + ':pk' ? pkSel.i : -1); }
 function placeTokens(s, instant) { Scene3D.sync(s, instant); }
 function tileTap(i) {
   if (!view) return;
   if (view.prompt && view.prompt.kind === 'space' && canAct(view.prompt.pid)) { if (i === SPACE) return; spaceSel = i; Sfx.hop(); renderTiles(view); renderAction(view); return; }
+  if (view.prompt && view.prompt.kind === 'pickbuild' && canAct(view.prompt.pid) && view.prompt.lots.includes(i)) { pkSel = { key: view.seq + ':pk', i }; Sfx.hop(); renderTiles(view); renderAction(view); return; }
   showTileInfo(i);
 }
 const tileEl = i => ({ getBoundingClientRect: () => Scene3D.tileRect(i) });
@@ -4711,7 +4745,7 @@ const RULES = `<div class="rules"><h3>원조 부루마불 규칙</h3>
 <h4>주사위</h4><p>주사위 2개를 굴려 나온 합만큼 앞으로 가요. 더블이면 한 번 더! 더블이 3번 연속이면 무인도로 가요.</p>
 <h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 다음 다시 자기 땅에 멈추면 건물을 지을 수 있어요(남의 땅을 인수했을 땐 바로 지을 수 있어요). 건물은 별장 1개 → 별장 2개 → 빌딩 → 호텔 중 한 가지 단계만 골라 짓고, 나중에 위 단계로 업그레이드할 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
 <h4>통행료</h4><p>남의 땅에 멈추면 통행료를 내요. 통행료와 별도로 통행료의 5배를 내면 그 땅을 인수하고 바로 건물을 지을 수 있어요(호텔과 특수 지역은 인수 불가). 돈이 모자라면 땅을 여러 곳 골라 은행에 산 값의 70%로 한 번에 팔 수 있고, 그래도 안 되면 파산이에요.</p>
-<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 50% 확률로 나와요. 나보다 자산이 많은 사람에게서만 받되, 차이가 300만원 이내인 사람은 제외해요. 모둠전은 4등 이하 모둠이 위 모둠들의 15%씩을 가져가요. 그런 사람이 1명이면 그 사람 총 자산(돈+땅+건물)의 30%, 2명이면 각각 20%, 3명이면 각각 15%예요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
+<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 바로 앞 등수보다 총 자산이 300만원 이상 뒤지면 70% 확률로 나오고, 그때는 주사위로 황금열쇠 칸에 닿을 확률도 3배가 돼요. 나보다 자산이 많은 사람에게서만 받되, 차이가 300만원 이내인 사람은 제외해요. 모둠전은 4등 이하 모둠이 위 모둠들의 15%씩을 가져가요. 그런 사람이 1명이면 그 사람 총 자산(돈+땅+건물)의 30%, 2명이면 각각 20%, 3명이면 각각 15%예요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
 <h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 40턴이 지나도 승부가 안 나면, 또는 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
 function showMenu() {
   const host = Net.mode === 'host', local = Net.mode === 'local';
@@ -4785,7 +4819,7 @@ async function fxMoney(f) {
     if (pl(f.from) && pl(f.to)) {                                                         // 통행료
       if (f.label === '인수') Sfx.kaching();
       else if (mine(f.from)) { Sfx.sadToll(); Voice.line('toll'); } else if (mine(f.to)) { Sfx.cashIn(); Voice.line('gain'); } else Sfx.kaching(); }
-    else if (f.from === 'bank' && pl(f.to) && /매각/.test(f.label || '')) { Sfx.sadToll(); if (mine(f.to)) Voice.line('sellHalf'); }   // 싼값에 팔기: 안 좋은 상황
+    else if (f.from === 'bank' && pl(f.to) && /매각/.test(f.label || '')) { Sfx.sadToll(); if (mine(f.to) && /반값/.test(f.label || '')) Voice.line('sellHalf'); }   // 싼값에 팔기: 안 좋은 상황
     else if (f.to === 'fund' && pl(f.from)) { Sfx.fundPay(); if (mine(f.from)) Voice.line('fundPay'); }
     else if (f.from === 'fund') { Sfx.fundGet(); if (mine(f.to)) Voice.line('fundGet'); }
     else if (f.label === '월급') { Sfx.salary(); if (mine(f.to)) Voice.line('salary'); }
@@ -5041,7 +5075,7 @@ document.addEventListener('click', e => {
     sendAct({ type: act }); return;
   }
   if (t.dataset.tp) { guestTeam = t.dataset.tp; $$('#tpickBtns button').forEach(b => b.classList.toggle('on', b.dataset.tp === guestTeam)); $('#tpickBtns').style.outline = ''; Sfx.hop(); return; }
-  if (t.dataset.pk !== undefined) { pkSel.i = +t.dataset.pk; Sfx.hop(); renderAction(view); return; }
+  if (t.dataset.pk !== undefined) { pkSel.i = +t.dataset.pk; Sfx.hop(); renderTiles(view); renderAction(view); return; }
   if (t.dataset.sel !== undefined) { const i = +t.dataset.sel, k = sellSel.set.indexOf(i); if (k >= 0) sellSel.set.splice(k, 1); else sellSel.set.push(i); Sfx.hop(); renderAction(view); return; }
   if (t.dataset.bs) {
     const k = t.dataset.bs;
@@ -5092,7 +5126,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, tileTap, Scene3D, rollDice, taxEligible, gapToNext, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -5114,7 +5148,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-2217';
+const BUILD = '1221-2246';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
