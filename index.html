@@ -297,6 +297,8 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .mb-who{display:inline-block;margin:6px 0;padding:4px 16px;border-radius:99px;background:var(--c);color:#fff;font-weight:900;font-size:22px;text-shadow:0 2px 0 rgba(0,0,0,.3)}
 .mb-msg{font-weight:900;font-size:18px;color:#3b2a10;line-height:1.35}
 
+.pc .ex{margin-top:2px;font-size:10px;line-height:1.25;color:#6b5a3a;text-align:center}.pc .ex .ta b{color:#b2364a}.pc .ex .bl{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 </style>
 </head>
 <body>
@@ -2722,8 +2724,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1221-1940"></script>
-<script src="data2.js?v=1221-1940"></script>
+<script src="data.js?v=1221-2034"></script>
+<script src="data2.js?v=1221-2034"></script>
 <script>
 (() => {
 'use strict';
@@ -2731,6 +2733,7 @@ var qrcode = function() {
    부루마불 — 원조(씨앗사) 규칙 데이터
    ========================================================= */
 const K = 1000;
+const MAX_ROUND = 30, PRIZE_MULT = 10;
 const SALARY = 800000;      // 출발 통과 월급 80만원
 const FUNDPAY = 150000;     // 사회복지기금 납부 15만원
 const SPACEFEE = 200000;    // 우주여행 컬럼비아호 탑승료 20만원
@@ -3215,6 +3218,7 @@ async function gameLoop() {
       if (S.phase !== 'play') break;
       let guard = 0;
       do { S.turn = (S.turn + 1) % S.order.length; if (S.turn === 0) S.round++; } while (P(S.order[S.turn]).out && ++guard < 10);
+      if (S.round > MAX_ROUND) { await endByAssets(); break; }
     }
   } catch (e) { console.error(e); }
   running = false;
@@ -3389,6 +3393,11 @@ async function checkMono(p) {
   await commit({ k: 'mono', pid: p.id, kind: m.kind, name: m.name || '', line: m.line });
   await endGame(); return true;
 }
+async function endByAssets() {
+  const alive = S.players.filter(p => !p.out); alive.sort((a, b) => assetsOf(b, S.own) - assetsOf(a, S.own));
+  await commit({ k: 'toast', text: `${MAX_ROUND}턴이 끝났어요! 총 자산으로 승부를 가려요`, tone: 'good', big: 1 });
+  S.winner = null; S.winKind = 'turns'; await endGame();
+}
 async function endGame() {
   S.phase = 'over'; S.prompt = null;
   S.rank = S.players.map(p => ({ id: p.id, a: p.id === S.winner ? 1e15 : p.out ? -1 : assetsOf(p, S.own) })).sort((a, b) => b.a - a.a).map(x => x.id);
@@ -3400,7 +3409,7 @@ async function endGame() {
 async function drawKey(p) {
   if (!S.deck.length) S.deck = shuffle(CARDS.map((_, i) => i).filter(i => CARDS[i].f !== 'comeback'));
   const CB = CARDS.findIndex(x => x.f === 'comeback');
-  const id = (isBehind(p) && Math.random() < COMEBACK_RATE) ? CB : S.deck.shift(), c = CARDS[id];
+  const id = (Math.random() < comebackRate(p)) ? CB : S.deck.shift(), c = CARDS[id];
   S.prompt = { pid: p.id, kind: 'card', c: id };
   await commit({ k: 'card', c: id, pid: p.id });
   await waitAct(p.id, ['ok'], 12000);
@@ -3410,7 +3419,14 @@ async function drawKey(p) {
   await commit({ k: 'cardClose', pid: p.id, keep: !!c.keep });
   await applyCard(p, c);
 }
-const COMEBACK_RATE = 0.05;
+const COMEBACK_RATE = 0.05, COMEBACK_BIG_RATE = 0.30, COMEBACK_GAP = 3000000;
+/* 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 30%, 그냥 불리하면 5% */
+function comebackRate(p) {
+  const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return 0;
+  const top = Math.max(...others.map(x => assetsOf(x, S.own)));
+  if (top - assetsOf(p, S.own) >= COMEBACK_GAP) return COMEBACK_BIG_RATE;
+  return isBehind(p) ? COMEBACK_RATE : 0;
+}
 /* 불리한 쪽: 상대들의 평균 자산(현금+부동산)의 75%에도 못 미칠 때 */
 function isBehind(p) {
   const others = S.players.filter(x => x !== p && !x.out); if (!others.length || p.out) return false;
@@ -3429,7 +3445,7 @@ async function applyCard(p, c) {
       }
       return;
     }
-    case 'gain': p.money += c.a; await commit({ k: 'money', from: 'bank', to: p.id, amt: c.a, label: c.t }); return;
+    case 'gain': { const g = c.a * PRIZE_MULT; p.money += g; await commit({ k: 'money', from: 'bank', to: p.id, amt: g, label: c.t }); return; }
     case 'lose': await pay(p, 'bank', c.a, c.t); return;
     case 'birthday': for (const o of S.players) if (o !== p && !o.out) await pay(o, p, c.a, '생일 축하금'); return;
     case 'party': for (const o of S.players) if (o !== p && !o.out && !p.out) await pay(p, o, c.a, '파티'); return;
@@ -3440,13 +3456,13 @@ async function applyCard(p, c) {
       if (!amt) { await commit({ k: 'toast', text: '건물이 없어서 낼 돈이 없어요!', tone: 'good' }); return; }
       await pay(p, 'bank', amt, c.t); return;
     }
-    case 'go': await walkTo(p, c.to); if (c.to !== 0) await land(p); return;
+    case 'go': await walkTo(p, c.to, true); if (c.to !== 0) await land(p); return;
     case 'island': {   // 앞으로 걸어서 이동: 출발지를 지나면 월급
       await commit({ k: 'toast', text: '폭풍! 무인도로 떠내려가요', tone: 'bad' });
       await walkTo(p, ISLAND, true); p.island = ISLAND_TURNS;
       await commit({ k: 'toast', text: '무인도 도착! 3턴 쉬어요 (더블이면 탈출)', tone: 'bad' }); return;
     }
-    case 'space': await walkTo(p, SPACE); p.space = true; p.spaceFree = true; await commit({ k: 'toast', text: '다음 차례에 무료 우주여행!', tone: 'good' }); return;
+    case 'space': await walkTo(p, SPACE, true); p.space = true; p.spaceFree = true; await commit({ k: 'toast', text: '다음 차례에 무료 우주여행!', tone: 'good' }); return;
     case 'world': {
       const path = []; for (let k = 1; k <= 40; k++) path.push((p.pos + k) % 40);
       await commit({ k: 'move', pid: p.id, path, fast: true }); await salary(p); return;
@@ -3668,7 +3684,7 @@ const Scene3D = (() => {
       const imK = { start: 'c_start', island: 'c_island', fundGet: 'c_fundGet', space: 'c_space' }[sp.t], im = IM[imK];
       if (im) x.drawImage(im, 0, 0, w, h); else { x.fillStyle = '#6a8fd8'; x.fillRect(0, 0, w, h); }
       if (sp.t === 'fundGet') { stroke('사회복지기금', w / 2, h * .62, fitText(x, '사회복지기금', w - 40, 72), '#fff', 20, '#143b9e'); stroke('접수처', w / 2, h * .82, 70, '#fff', 20, '#143b9e'); }
-      if (sp.t === 'start') pill(x, '월급 20만원', w / 2, h * .9, 42, 'rgba(255,255,255,.95)', '#b2364a', '#8a1c30');
+      if (sp.t === 'start') pill(x, '월급 80만원', w / 2, h * .9, 42, 'rgba(255,255,255,.95)', '#b2364a', '#8a1c30');
       if (sp.t === 'island') pill(x, '3턴 쉬기', w / 2, h * .9, 42, 'rgba(255,255,255,.95)', '#2a74c9', '#14418f');
       x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8);
     }
@@ -4351,7 +4367,7 @@ function renderPlayers(s) {
     let el = $('#pc-' + id);
     if (!el) {
       el = document.createElement('div'); el.className = 'pc'; el.id = 'pc-' + id; el.dataset.pid = id;
-      el.innerHTML = `${pawnSVG(p.color)}<div class="nm"></div><div class="mn">0</div><div class="deeds"></div><div class="st"></div>`;
+      el.innerHTML = `${pawnSVG(p.color)}<div class="nm"></div><div class="mn">0</div><div class="deeds"></div><div class="ex"></div><div class="st"></div>`;
       box.appendChild(el); shown[id] = shown[id] ?? 0;
     }
     el.querySelector('.nm').textContent = p.name + (myIds.includes(id) && Net.mode !== 'local' ? ' (나)' : '');
@@ -4359,6 +4375,9 @@ function renderPlayers(s) {
     if (shown[id] !== p.money) tweenMoney(id, shown[id] ?? p.money, p.money);
     const mine = Object.keys(s.own).filter(i => s.own[i].o === id).map(Number).sort((a, b) => a - b);
     el.querySelector('.deeds').innerHTML = mine.map(i => `<i style="--c:${tileColor(i)}"></i>`).join('');
+    { let h = 0, b = 0, v1 = 0, v2 = 0; mine.forEach(i => { const o = s.own[i]; if (o.h) h++; else if (o.b) b++; else if (o.v === 2) v2++; else if (o.v === 1) v1++; });
+      const bl = [h && `호텔 ${h}`, b && `빌딩 ${b}`, v2 && `별장② ${v2}`, v1 && `별장① ${v1}`].filter(Boolean).join(' · ') || '건물 없음';
+      el.querySelector('.ex').innerHTML = `<div class="ta">총 자산 <b>${won(assetsOf(p, s.own))}</b></div><div class="bl">${bl}</div>`; }
     let st = '';
     if (p.out) st += '<b>파산</b>';
     if (p.island > 0) st += `<b class="isl">무인도 ${p.island}</b>`;
@@ -4389,7 +4408,7 @@ function renderCenter(s) {
   if (!diceAnimating) Scene3D.setDice(s.dice || [3, 4]);
   const p = s.phase === 'play' ? VP(s.order[s.turn]) : null;
   $('#turnLbl').innerHTML = p ? `${pawnSVG(p.color)}<span>${esc(p.name)} 차례</span>` : '';
-  $('#roomChip').textContent = Net.mode === 'local' ? '한 기기 모드' : '방 ' + s.code + (s.round ? ` · ${s.round}바퀴째` : '');
+  { const rt = s.round ? ` · ${Math.min(s.round, MAX_ROUND)}/${MAX_ROUND}턴` : ''; $('#roomChip').textContent = (Net.mode === 'local' ? '한 기기 모드' : '방 ' + s.code) + rt; }
 }
 
 /* ---------- action panel ---------- */
@@ -4468,7 +4487,7 @@ function renderAction(s) {
 
 /* ---------- golden key card overlay ---------- */
 function cardHTML(c, pid) {
-  const amt = c.f === 'gain' ? `<div class="amt plus">+${won(c.a)}</div>` : c.f === 'lose' ? `<div class="amt minus">−${won(c.a)}</div>` : '';
+  const amt = c.f === 'gain' ? `<div class="amt plus">+${won(c.a * PRIZE_MULT)}</div>` : c.f === 'lose' ? `<div class="amt minus">−${won(c.a)}</div>` : '';
   return `<div class="face back"><div class="key-emblem">${ICON.key}</div><b>황금열쇠</b></div>
     <div class="face front"><div class="ribbon">황금열쇠</div><div class="ic">${ICON[c.ic] || ICON.key}</div><h3>${c.t}</h3><p>${c.d}</p>${amt}${c.keep ? '<div class="keep">보관 카드</div>' : ''}
     <button class="btn gold" data-act="ok" hidden>확인</button><div class="shine"></div></div>`;
@@ -4556,8 +4575,8 @@ const RULES = `<div class="rules"><h3>원조 부루마불 규칙</h3>
 <h4>주사위</h4><p>주사위 2개를 굴려 나온 합만큼 앞으로 가요. 더블이면 한 번 더! 더블이 3번 연속이면 무인도로 가요.</p>
 <h4>땅 사기</h4><p>주인 없는 땅에 멈추면 땅값을 내고 살 수 있어요. 산 다음 다시 자기 땅에 멈추면 건물을 지을 수 있어요(남의 땅을 인수했을 땐 바로 지을 수 있어요). 건물은 별장 1개 → 별장 2개 → 빌딩 → 호텔 중 한 가지 단계만 골라 짓고, 나중에 위 단계로 업그레이드할 수 있어요. 제주도·부산·서울·콩코드여객기·퀸엘리자베스호·컬럼비아호는 건물을 못 짓는 특수 지역이에요.</p>
 <h4>통행료</h4><p>남의 땅에 멈추면 통행료를 내요. 통행료와 별도로 통행료의 5배를 내면 그 땅을 인수하고 바로 건물을 지을 수 있어요(호텔과 특수 지역은 인수 불가). 돈이 모자라면 땅을 여러 곳 골라 은행에 산 값의 70%로 한 번에 팔 수 있고, 그래도 안 되면 파산이에요.</p>
-<h4>역전 찬스</h4><p>자산이 상대 평균보다 많이 뒤처졌을 때 황금열쇠에서 5% 확률로 나와요. 상대 부동산 가치의 20%를 받아요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
-<h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
+<h4>역전 찬스</h4><p>자산이 상대 평균의 75%에 못 미치면 황금열쇠에서 5%, 가장 부자인 상대보다 총 자산이 300만원 이상 뒤지면 30% 확률로 나와요. 상대 부동산 가치의 20%를 받아요.</p><h4>특수 칸</h4><p>출발: 지나가면 월급 80만원.<br>무인도: 3턴 쉬기, 더블이면 탈출.<br>사회복지기금(39번 앞): 15만원 내기 → 접수처(왼쪽 위 모서리)에 멈춘 사람이 모인 돈을 전부 가져가요.<br>우주여행: 다음 차례에 원하는 칸으로 이동. 컬럼비아호 주인에게 탑승료 20만원.<br>황금열쇠: 카드를 뽑아 적힌 대로 해요. 탈출권·우대권은 보관했다가 써요.</p>
+<h4>승리</h4><p>한 라인(모서리~모서리 한 줄, 관광지 포함)의 땅을 모두 사거나, 관광지 6곳을 모두 모으면 그 즉시 독점 승리! 다른 사람이 모두 파산해도 승리! 30턴이 지나도 승부가 안 나면, 또는 중간에 끝내면 총 자산(돈+땅+건물)이 가장 많은 사람이 이겨요.</p></div>`;
 function showMenu() {
   const host = Net.mode === 'host', local = Net.mode === 'local';
   openModal(`<h3>메뉴</h3><div class="menu">
@@ -4576,7 +4595,7 @@ function renderOver(s) {
   if (st.classList.contains('on')) return;
   const rank = (s.rank || []).map(id => VP(id)).filter(Boolean);
   const w = rank[0];
-  st.innerHTML = `<div class="dim"></div><div class="rays"></div><div class="over-box"><div class="crown">${s.winKind === 'tour' ? '관광지 독점 우승' : s.winKind === 'line' ? '라인 독점 우승' : '우승'}</div>${pawnSVG(w.color, 'big')}<h3>${esc(w.name)}</h3>
+  st.innerHTML = `<div class="dim"></div><div class="rays"></div><div class="over-box"><div class="crown">${s.winKind === 'tour' ? '관광지 독점 우승' : s.winKind === 'line' ? '라인 독점 우승' : s.winKind === 'turns' ? '30턴 종료 · 총 자산 우승' : '우승'}</div>${pawnSVG(w.color, 'big')}<h3>${esc(w.name)}</h3>
     <table class="ptable">${rank.map((p, k) => `<tr><td>${k + 1}등 · ${esc(p.name)}</td><td>${p.out ? '파산' : won(assetsOf(p, s.own))}</td></tr>`).join('')}</table>
     <div class="btns one" style="margin-top:14px;display:grid;gap:10px">${Net.mode !== 'guest' ? '<button class="btn gold" data-act="newgame">같은 사람들과 새 게임</button>' : ''}<button class="btn" data-act="closeover">보드 보기</button></div></div>`;
   st.classList.add('on'); requestAnimationFrame(() => st.classList.add('show'));
@@ -4931,7 +4950,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, endByAssets, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -4949,7 +4968,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1221-1940';
+const BUILD = '1221-2034';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
