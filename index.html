@@ -332,6 +332,10 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .gk.long .front h3{font-size:26px}
 .gk.long .front p{font-size:14px}
 
+.botpanel{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.6);display:grid;gap:8px}
+.botpanel .sub{margin:0}.botrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.botrow label{font-weight:800;font-size:13px}.botrow select{margin-left:4px}
+.botpanel .hint{margin:0;font-size:12px;color:#6b5b3a}
+
 </style>
 </head>
 <body>
@@ -376,6 +380,15 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
   </div>
   <h3 class="sub"><span id="hostCountLbl">참가자</span> <span id="hostCount">0</span>/<span id="hostMax">4</span></h3>
   <ul class="plist" id="hostPlayers"></ul>
+  <div class="botpanel" id="botPanel" hidden>
+    <h3 class="sub">🤖 혼자 테스트하기 (봇)</h3>
+    <div class="botrow"><label>팀 수 <select id="botTeams"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <label>팀당 인원 <select id="botPer"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+    <label>속도 <select id="botSpeed"><option value="800">보통</option><option value="300">빠르게</option><option value="1400">느리게</option></select></label></div>
+    <div class="botrow"><button class="btn" id="btnBotFill">🤖 봇 학생 채우기</button><button class="btn" id="btnBotClear">봇 모두 지우기</button></div>
+    <div class="botrow"><label>내가 조작할 학생 <select id="botMyTeam"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>H</option></select></label><button class="btn" id="btnLocalAdd">🙋 이 조에 나 추가</button></div>
+    <p class="hint">봇은 알아서 굴리고 사고 지어요. 🙋로 넣은 학생 차례에는 이 화면에서 직접 하면 돼요.</p>
+  </div>
   <label class="opt">시작 자금
     <select id="startMoney">
       <option value="auto">원조 규칙 (3·4인 293만, 2인 586만)</option>
@@ -2759,8 +2772,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1222-0000"></script>
-<script src="data2.js?v=1222-0000"></script>
+<script src="data.js?v=1222-1017"></script>
+<script src="data2.js?v=1222-1017"></script>
 <script>
 (() => {
 'use strict';
@@ -3180,9 +3193,51 @@ function commit(fx) {
 
 function waitAct(pid, kinds, timeout) {
   return new Promise((res, rej) => {
-    const w = { pid, kinds, res, rej }; waiter = w;
+    const w = { pid, kinds, res, rej }; waiter = w; if (isBotTurn(pid)) setTimeout(() => botAct(w), botDelay + Math.random() * 300);
     if (timeout) setTimeout(() => { if (waiter === w) { waiter = null; res({ type: 'timeout' }); } }, timeout);
   });
+}
+/* ---------- 봇 (모둠전 혼자 테스트용) ---------- */
+let botDelay = 800;
+function isBotTurn(pid) { if (!S.team || Net.mode === 'guest') return false; const p = P(pid), m = p && S.members.find(x => x.id === p.rep); return !!(m && m.bot); }
+function botAct(w) {
+  if (waiter !== w || S.phase !== 'play' || !S.prompt || S.prompt.pid !== w.pid) return;
+  const p = P(w.pid), pr = S.prompt, k = pr.kind, rep = p.rep; let a = null;
+  if (k === 'card') a = { type: 'ok' };
+  else if (k === 'roll') a = (p.island > 0 && p.esc > 0) ? { type: 'esc' } : { type: 'roll' };
+  else if (k === 'buy') a = (p.money - SP[pr.i].price >= 150000) ? { type: 'buy' } : { type: 'pass' };
+  else if (k === 'pickbuild') a = pr.lots.length ? { type: 'pick', i: pr.lots[Math.random() * pr.lots.length | 0] } : { type: 'pass' };
+  else if (k === 'build') {
+    const sp = SP[pr.i], o = S.own[pr.i], L = o ? lvOf(o) : 4; a = { type: 'pass' };
+    for (let lv = 4; lv > L; lv--) if (p.money - (lvCum(sp, lv) - lvCum(sp, L)) >= 150000) { a = { type: 'build', lv }; break; }
+  }
+  else if (k === 'usePass') a = { type: 'yes' };
+  else if (k === 'takeover') a = (p.money - pr.cost >= 300000) ? { type: 'takeover' } : { type: 'pass' };
+  else if (k === 'debt') {
+    const mine = Object.keys(S.own).filter(i => S.own[i].o === p.id).sort((x, y) => sellValue(+x, S.own[x]) - sellValue(+y, S.own[y]));
+    const need = pr.amt - p.money, pick = []; let got = 0;
+    for (const i of mine) { if (got >= need) break; pick.push(+i); got += sellValue(+i, S.own[i]); }
+    a = pick.length ? { type: 'sell', is: pick } : { type: 'bankrupt' };
+  }
+  else if (k === 'space') {
+    const c = []; for (let i = 0; i < 40; i++) if (i !== SPACE && SP[i].t === 'city' && !S.own[i] && SP[i].price <= p.money - 100000) c.push(i);
+    a = { type: 'space', to: c.length ? c[Math.random() * c.length | 0] : 0 };
+  }
+  if (!a) return; a.pid = w.pid; onAct(rep, a);
+}
+function botFill(nTeams, per) {   // 선생님 방 로비에서: 팀 수와 팀당 인원만큼 봇 학생을 채워요
+  if (S.phase !== 'lobby' || !S.team) return;
+  const ls = TEAM_LETTERS.split('').slice(0, Math.max(2, Math.min(8, nTeams | 0)));
+  per = Math.max(1, Math.min(4, per | 0)); let n = S.members.filter(m => m.bot).length;
+  ls.forEach(l => { let have = S.members.filter(m => m.team === l).length;
+    while (have < per && S.members.length < TEAM_MAX) { n++; have++; S.members.push({ id: 'bot' + n + '_' + Date.now() % 1e5, name: '봇' + n, team: l, num: 0, online: true, bot: true, join: S.members.reduce((a, x) => Math.max(a, x.join), -1) + 1 }); } });
+  teamSync(); commit();
+}
+function botClear() { if (S.phase !== 'lobby') return; S.members = S.members.filter(m => !m.bot && !m.local); teamSync(); commit(); }
+function addLocalMember(team) {   // 이 기기(선생님)로 직접 조작하는 학생 한 명
+  if (S.phase !== 'lobby' || !S.team || S.members.length >= TEAM_MAX) return;
+  const n = S.members.filter(m => m.local).length + 1;
+  S.members.push({ id: 'loc' + n + '_' + Date.now() % 1e5, name: '나' + n, team, num: 0, online: true, local: true, join: S.members.reduce((a, x) => Math.max(a, x.join), -1) + 1 }); teamSync(); commit();
 }
 function authorized(from, pid) {
   if (Net.mode === 'local') return true;
@@ -4475,7 +4530,7 @@ function render() {
 const myTeamId = () => { const m = view && view.members && view.members.find(x => x.id === myCid); return m ? 'T' + m.team : null; };
 function teamListHTML(s) {
   return '<ul class="tgrid">' + TEAM_LETTERS.split('').map((l, i) => { const ms = s.members.filter(m => m.team === l).sort((a, b) => a.num - b.num);
-    return `<li style="--c:${PCOL[i]};${ms.length ? '' : 'opacity:.45'}"><b>${l}조 <small>${ms.length}명</small></b>${ms.map(m => `<small>${l}${m.num} ${esc(m.name)}${m.id === myCid ? ' (나)' : ''}${m.online ? '' : ' ⚠'}</small>`).join(' · ') || '<small>비어 있어요</small>'}</li>`; }).join('') + '</ul>';
+    return `<li style="--c:${PCOL[i]};${ms.length ? '' : 'opacity:.45'}"><b>${l}조 <small>${ms.length}명</small></b>${ms.map(m => `<small>${l}${m.num} ${esc(m.name)}${m.id === myCid ? ' (나)' : m.bot ? ' 🤖' : m.local ? ' 🙋' : ''}${m.online ? '' : ' ⚠'}</small>`).join(' · ') || '<small>비어 있어요</small>'}</li>`; }).join('') + '</ul>';
 }
 function plistHTML(s, showEmpty) {
   let h = s.players.map(p => `<li>${pawnSVG(p.color)}<span>${esc(p.name)}</span><small>${p.id === myCid ? '나' : p.online ? '' : '연결 끊김'}</small></li>`).join('');
@@ -4487,6 +4542,7 @@ function renderLobby(s) {
     showScreen('hostLobby'); $('#hostMeJoin').hidden = true; $('#hostCountLbl').textContent = '접속한 학생'; $('#hostMax').textContent = TEAM_MAX;
     $('#hostCount').textContent = s.members.length;
     $('#hostPlayers').outerHTML = `<div id="hostPlayers">${teamListHTML(s)}</div>`;
+    $('#botPanel').hidden = false;
     $('#btnStart').disabled = new Set(s.members.map(m => m.team)).size < 2;
     $('#startMoney').value = s.startMoney;
   } else if (Net.mode === 'host') {
@@ -5121,7 +5177,10 @@ document.addEventListener('click', e => {
     case 'btnRulesHome': openModal(RULES); break;
     case 'btnCopyLink': navigator.clipboard?.writeText(roomURL(S.code)).then(() => { t.textContent = '복사됨!'; setTimeout(() => t.textContent = '링크 복사', 1500); }).catch(() => { }); break;
     case 'btnHostJoin': hostJoin(); break;
-    case 'btnStart': firstGesture(); startGame(); break;
+    case 'btnBotFill': botFill(+$('#botTeams').value, +$('#botPer').value); break;
+    case 'btnBotClear': botClear(); break;
+    case 'btnLocalAdd': addLocalMember($('#botMyTeam').value); break;
+    case 'btnStart': botDelay = +$('#botSpeed').value || 800; firstGesture(); startGame(); break;
     case 'btnGuestJoin': guestJoin(); break;
     case 'btnBgm': Bgm.toggle(); if (Bgm.failed) openModal(`<h3>배경음악</h3><p>이 기기에서 유튜브 음악을 불러오지 못했어요. 인터넷 연결을 확인하거나, 유튜브에서 직접 틀어 주세요.</p><p><a href="https://www.youtube.com/watch?v=${YT_ID}" target="_blank" rel="noopener">유튜브에서 열기</a></p>`); break;
     case 'btnSfx': Sfx.on = !Sfx.on; store.set('bm_sfx', Sfx.on); updateAudioBtns(); break;
@@ -5142,7 +5201,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, tileTap, Scene3D, rollDice, taxEligible, gapToNext, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, botFill, botClear, addLocalMember, tileTap, Scene3D, rollDice, taxEligible, gapToNext, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -5164,7 +5223,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1222-0000';
+const BUILD = '1222-1017';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
