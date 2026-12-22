@@ -336,6 +336,38 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .botpanel .sub{margin:0}.botrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.botrow label{font-weight:800;font-size:13px}.botrow select{margin-left:4px}
 .botpanel .hint{margin:0;font-size:12px;color:#6b5b3a}
 
+/* ===== 교실 모둠전 TV 상황판 ===== */
+#hub{overflow:auto;padding:18px 22px 30px}
+.hub-subs{position:fixed;left:-9999px;top:0;width:10px;height:10px;overflow:hidden}.hub-subs iframe{width:10px;height:10px;border:0}
+.hub-top{display:flex;gap:22px;align-items:flex-start;background:rgba(255,255,255,.92);color:#1b1712;border-radius:22px;padding:16px 20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.hub-qr{width:230px;flex:none;background:#fff;border-radius:14px;padding:8px}.hub-qr svg{width:100%;height:auto;display:block}
+.hub-info{flex:1;min-width:0;display:grid;gap:8px}.hub-info h2{margin:0;font-family:"Black Han Sans";font-weight:400;font-size:34px}.hub-info p{margin:0;font-size:17px}
+.hub-code{font-size:18px}.hub-code b{font-size:22px}.hub-url{font-size:12px;opacity:.55;word-break:break-all}
+.hub-ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.hub-ctl label{font-weight:800;font-size:14px}.hub-ctl select{margin-left:4px}
+.hub-ctl .grp{display:flex;gap:6px;align-items:center;background:#f3ead6;border-radius:12px;padding:4px 8px}
+.hub-msg{font-weight:900;color:#d62828;min-height:1em}
+.mini{border:0;border-radius:10px;padding:6px 10px;font-weight:900;background:#ffe27a;color:#5a3a00;cursor:pointer}.mini:disabled{opacity:.4}
+.hub-wrap.playing .hub-top{padding:10px 16px}.hub-wrap.playing .hub-qr{width:120px}.hub-wrap.playing .hub-info p{display:none}.hub-wrap.playing .hub-info h2{font-size:26px}
+.hub-grid{margin-top:16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media (max-width:1100px){.hub-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hub-top{flex-direction:column}}
+.hcard{background:#fffaf0;color:#1b1712;border-radius:18px;padding:12px 14px;box-shadow:0 0 0 4px var(--c),0 10px 24px rgba(0,0,0,.25);display:grid;gap:8px;align-content:start;min-height:180px}
+.hcard.wait{opacity:.5}.hcard.done{background:linear-gradient(170deg,#fffdf3,#ffefb8)}
+.hcard .hh{display:flex;justify-content:space-between;align-items:baseline}.hcard .hh b{font-family:"Black Han Sans";font-weight:400;font-size:30px;color:var(--c)}.hcard .hh small{font-weight:900;font-size:16px}
+.hcard ul,.hcard ol{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.hcard li{display:flex;align-items:center;gap:6px;font-weight:800;font-size:16px}.hcard li svg{width:22px;height:22px;flex:none}.hcard li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hcard li em{font-style:normal;font-weight:900;color:#1f7a3d}.hcard li.cur{background:#fff1a8;border-radius:8px}.hcard li.out{opacity:.45}.hcard li.empty{opacity:.5;font-weight:700}
+.hcard .now{display:flex;gap:6px;align-items:center;font-size:15px;background:rgba(0,0,0,.05);border-radius:10px;padding:5px 8px}.hcard .now svg{width:24px;height:24px}
+.hcard .champ{font-family:"Black Han Sans";font-weight:400;font-size:28px;text-align:center;display:grid}.hcard .champ small{font-family:inherit;font-size:14px;color:#7a5a12}
+.hcard .note{font-size:13px;font-weight:800;color:#a2521a}.hcard .hb{display:flex;gap:6px}.off{color:#d62828;font-style:normal}
+#hub.screen{max-width:none;display:none;padding:18px 24px 30px}#hub.screen.on{display:block}
+.hub-wrap{max-width:1800px;margin:0 auto}
+.hcard li{white-space:nowrap}.hcard li>b:first-child{flex:none}
+.hcard .hh b{white-space:nowrap}.hcard .hh small{white-space:nowrap}
+.hub-ctl .btn{width:auto;padding:12px 20px}
+.hcard{padding:14px 18px;gap:10px}.hcard .hh b{font-size:42px}.hcard .hh small{font-size:22px}
+.hcard li{font-size:23px;gap:8px}.hcard li svg{width:30px;height:30px}.hcard .now{font-size:21px}.hcard .now svg{width:32px;height:32px}
+.hcard .champ{font-size:40px}.hcard .champ small{font-size:19px}
+
 </style>
 </head>
 <body>
@@ -350,7 +382,7 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
   </div>
   <div class="home-actions">
     <button class="btn big gold" id="btnCreate">방 만들기</button>
-    <button class="btn big" id="btnCreateTeam" style="background:#fff;color:#1b1712">교실 모둠전 방 만들기 (최대 30명)</button>
+    <button class="btn big" id="btnCreateTeam" style="background:#fff;color:#1b1712">교실 모둠전 (TV 상황판 · 조별 따로 진행)</button>
     <div class="row2">
       <input id="joinCode" maxlength="4" placeholder="방 코드 4자리" autocomplete="off" autocapitalize="characters">
       <button class="btn" id="btnJoinCode">참가</button>
@@ -360,6 +392,35 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
     <button class="link" id="btnRulesHome">게임 규칙 보기</button>
     <div id="buildTag" style="margin-top:14px;font-size:11px;opacity:.45;text-align:center"></div>
   </div>
+</section>
+
+<!-- ===== CLASSROOM HUB (TV) ===== -->
+<section class="screen" id="hub">
+  <div class="hub-wrap" id="hubBody">
+    <div class="hub-top">
+      <div class="hub-qr" id="hubQR"></div>
+      <div class="hub-info">
+        <h2>교실 모둠전</h2>
+        <p>QR을 찍고 <b>이름</b>을 쓴 뒤 <b>A~H조</b>를 고르면 들어와요. 조마다 따로 부루마불을 해요 (조당 최대 4명).</p>
+        <div class="hub-code">방 <b id="hubCode"></b> · 접속 <b id="hubCount">0</b>명 · <span id="hubState"></span></div>
+        <div class="hub-url" id="hubURL"></div><div id="hubNet" class="hub-url"></div>
+        <div class="hub-ctl" id="hubLobbyCtl">
+          <label>시작 자금 <select id="hubMoney"><option value="auto">원조 규칙 (3·4인 293만, 2인 586만)</option><option value="2000000">200만 (짧은 게임)</option><option value="2930000">293만</option><option value="5860000">586만 (긴 게임)</option></select></label>
+          <label>봇 속도 <select id="hubSpeed"><option value="800">보통</option><option value="300">빠르게</option><option value="1400">느리게</option></select></label>
+          <span class="grp"><label>모든 조를 <select id="hubFillN"><option>2</option><option>3</option><option selected>4</option></select>명까지</label><button class="mini" data-hub="fill">🤖 봇으로 채우기</button><button class="mini" data-hub="unall">봇 모두 빼기</button></span>
+          <button class="btn gold" data-hub="start">▶ 2명 이상 모인 조 모두 시작</button>
+        </div>
+        <div class="hub-ctl" id="hubPlayCtl" hidden>
+          <button class="btn" data-hub="end">모든 조 지금 끝내기</button>
+          <button class="btn" data-hub="again">끝난 조 다시 모이기</button>
+          <button class="btn gold" data-hub="start">▶ 대기 중인 조 시작</button>
+        </div>
+        <div class="hub-msg" id="hubMsg"></div>
+      </div>
+    </div>
+    <div class="hub-grid" id="hubGrid"></div>
+  </div>
+  <div id="hubSubs" class="hub-subs"></div>
 </section>
 
 <!-- ===== HOST LOBBY ===== -->
@@ -2772,8 +2833,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1222-1038"></script>
-<script src="data2.js?v=1222-1038"></script>
+<script src="data.js?v=1222-1052"></script>
+<script src="data2.js?v=1222-1052"></script>
 <script>
 (() => {
 'use strict';
@@ -3176,14 +3237,26 @@ function showReconnect(on, msg) { const r = $('#reconnect'); r.classList.toggle(
 let S = null, running = false, waiter = null;
 let myIds = [];          // 이 기기에서 조작하는 플레이어 id
 let guestName = '', guestTeam = '';
+const SUB = (/[?&]sub=([A-Z0-9]{5})/.exec(location.search) || [])[1] || '';   // 교실 모둠전: TV 화면 안에서 도는 조별 게임(화면 없음)
+const HEADLESS = !!SUB;
+/* 화면 없는 조별 게임은 학생 폰들이 연출을 다 보여줄 때까지 기다렸다가 다음으로 넘어가요 */
+async function subPace(m) {
+  if (!m.fx || S.phase === 'lobby') return;
+  const seq = m.s.seq, t0 = Date.now();
+  const humans = () => S.players.filter(p => !p.bot && p.online).map(p => Net.conns.get(p.id)).filter(c => c && c.open);
+  if (!humans().length) { await sleep(Math.min(1500, 250 * m.fx.length)); return; }
+  while (Date.now() - t0 < 9000) { if (humans().every(c => (c.ack | 0) >= seq)) return; await sleep(60); }
+}
 
 function newState(code) { return { v: 1, code, phase: 'lobby', players: [], order: [], turn: 0, own: {}, fund: 0, deck: [], prompt: null, dice: [3, 4], seq: 0, startMoney: 'auto', rank: null, round: 1, team: false, members: [] }; }
 const P = id => S.players.find(p => p.id === id);
 const cur = () => P(S.order[S.turn]);
-function persist() { if (Net.mode === 'host' || Net.mode === 'local') store.set('bm_save', { mode: Net.mode, S, myIds, t: Date.now() }); }
+function persist() { if (HEADLESS) return; if (Net.mode === 'host' || Net.mode === 'local') store.set('bm_save', { mode: Net.mode, S, myIds, t: Date.now() }); }
 
 function commit(fx) {
-  S.seq++; persist();
+  S.seq++;
+  if (S.phase === 'over' && !S.winner) S.rank = S.players.map(p => ({ id: p.id, a: p.out ? -1 : assetsOf(p, S.own) })).sort((a, b) => b.a - a.a).map(x => x.id);   // 끝난 뒤 마무리 정산이 있어도 순위가 맞게
+  persist();
   const m = { t: 'st', s: S, fx: fx ? (Array.isArray(fx) ? fx : [fx]) : null };
   const str = JSON.stringify(m);
   const copy = JSON.parse(str);
@@ -3199,7 +3272,7 @@ function waitAct(pid, kinds, timeout) {
 }
 /* ---------- 봇 (모둠전 혼자 테스트용) ---------- */
 let botDelay = 800;
-function isBotTurn(pid) { if (!S.team || Net.mode === 'guest') return false; const p = P(pid), m = p && S.members.find(x => x.id === p.rep); return !!(m && m.bot); }
+function isBotTurn(pid) { if (Net.mode === 'guest') return false; if (HEADLESS) { const q = P(pid); return !!(q && (q.bot || !q.online)); } if (!S.team) return false; const p = P(pid), m = p && S.members.find(x => x.id === p.rep); return !!(m && m.bot); }
 function botAct(w) {
   if (waiter !== w || S.phase !== 'play' || !S.prompt || S.prompt.pid !== w.pid) return;
   const p = P(w.pid), pr = S.prompt, k = pr.kind, rep = p.rep; let a = null;
@@ -3223,7 +3296,7 @@ function botAct(w) {
     const c = []; for (let i = 0; i < 40; i++) if (i !== SPACE && SP[i].t === 'city' && !S.own[i] && SP[i].price <= p.money - 30000) c.push(i);
     a = { type: 'space', to: c.length ? c.sort((x, y) => SP[y].price - SP[x].price)[0] : 0 };   // 살 수 있는 가장 비싼 땅
   }
-  if (!a) return; a.pid = w.pid; onAct(rep, a);
+  if (!a) return; a.pid = w.pid; onAct(S.team ? rep : '__bot', a);
 }
 function botFill(nTeams, per) {   // 선생님 방 로비에서: 팀 수와 팀당 인원만큼 봇 학생을 채워요
   if (S.phase !== 'lobby' || !S.team) return;
@@ -3243,6 +3316,7 @@ function addLocalMember(team) {   // 이 기기(선생님)로 직접 조작하�
 function hostMayAct(tp, members) { const m = (members || []).find(x => x.id === tp.rep); return !m || !!m.local || (!m.bot && !m.online); }
 function authorized(from, pid) {
   if (Net.mode === 'local') return true;
+  if (from === '__bot') return isBotTurn(pid);
   if (S.team) { const tp = P(pid); if (!tp) return false; if (Net.mode === 'host' && from === myCid && hostMayAct(tp, S.members)) return true; return tp.rep === from; }   // 모둠전: 지금 차례인 모둠원(또는 교사 방장)만
   if (from === pid) return true;
   const p = P(pid);
@@ -3288,6 +3362,7 @@ function hostRecv(conn, m) {
     commit();
     return;
   }
+  if (m.t === 'ack' && conn.cid) { conn.ack = Math.max(conn.ack | 0, m.seq | 0); return; }
   if (m.t === 'act' && conn.cid) onAct(conn.cid, m.a);
 }
 function hostDrop(c) {
@@ -3296,7 +3371,7 @@ function hostDrop(c) {
   if (S.team) { const mem = S.members.find(x => x.id === c.cid); if (!mem) return; if (S.phase === 'lobby') S.members = S.members.filter(x => x !== mem); else mem.online = false; teamSync(); commit(); return; }
   const p = P(c.cid); if (!p) return;
   if (S.phase === 'lobby') S.players = S.players.filter(x => x.id !== c.cid), recolor();
-  else p.online = false;
+  else { p.online = false; if (HEADLESS && waiter && waiter.pid === p.id) { const w = waiter; setTimeout(() => botAct(w), 1500); } }
   commit();
 }
 function addPlayer(id, name) {
@@ -4483,12 +4558,14 @@ async function pump() {
   pumping = true;
   while (Q.length) {
     const { m, done } = Q.shift();
+    if (HEADLESS) { view = m.s; try { await subPace(m); } catch (e) { } if (done) done(); continue; }
     try {
       if (m.fx && view && view.phase !== 'lobby' && Q.length < 6) for (const f of m.fx) await playFx(f, m.s);
       else if (m.fx && m.fx.some(f => f.k === 'win')) launchConfetti();
     } catch (e) { console.error(e); }
     view = m.s;
     try { render(); } catch (e) { console.error(e); }
+    if (Net.mode === 'guest' && view) Net.send({ t: 'ack', seq: view.seq });
     if (done) done();
   }
   pumping = false;
@@ -4560,7 +4637,7 @@ function renderLobby(s) {
   } else if (Net.mode === 'guest') {
     showScreen('guestLobby');
     if (s.team) { const me = s.members.find(m => m.id === myCid); $('#guestMsg').textContent = me ? `${me.team}${me.num}번 · ${me.name} — 선생님이 시작하면 바로 시작돼요` : '입장 중…'; $('#guestPlayers').outerHTML = `<div id="guestPlayers">${teamListHTML(s)}</div>`; }
-    else $('#guestPlayers').innerHTML = plistHTML(s, false);
+    else { $('#guestPlayers').innerHTML = plistHTML(s, false); if (s.code.length === 5) $('#guestMsg').textContent = `${s.code[4]}조 · 선생님이 TV에서 시작하면 바로 시작돼요`; }
   }
 }
 
@@ -4632,7 +4709,7 @@ function renderCenter(s) {
   if (!diceAnimating) Scene3D.setDice(s.dice || [3, 4]);
   const p = s.phase === 'play' ? VP(s.order[s.turn]) : null;
   $('#turnLbl').innerHTML = p ? `${pawnSVG(p.color)}<span>${esc(p.name)} 차례</span>` : '';
-  { const rt = s.round ? ` · ${Math.min(s.round, maxRoundOf(s.players.length))}/${maxRoundOf(s.players.length)}턴` : ''; $('#roomChip').textContent = (Net.mode === 'local' ? '한 기기 모드' : '방 ' + s.code) + rt; }
+  { const rt = s.round ? ` · ${Math.min(s.round, maxRoundOf(s.players.length))}/${maxRoundOf(s.players.length)}턴` : ''; $('#roomChip').textContent = (Net.mode === 'local' ? '한 기기 모드' : s.code.length === 5 ? `${s.code[4]}조` : '방 ' + s.code) + rt; }
 }
 
 /* ---------- action panel ---------- */
@@ -4841,6 +4918,102 @@ function renderOver(s) {
     <table class="ptable">${rank.map((p, k) => `<tr><td>${k + 1}등 · ${esc(p.name)}</td><td>${p.out ? '파산' : won(assetsOf(p, s.own))}</td></tr>`).join('')}</table>
     <div class="btns one" style="margin-top:14px;display:grid;gap:10px">${Net.mode !== 'guest' ? '<button class="btn gold" data-act="newgame">같은 사람들과 새 게임</button>' : ''}<button class="btn" data-act="closeover">보드 보기</button></div></div>`;
   st.classList.add('on'); requestAnimationFrame(() => st.classList.add('show'));
+}
+
+/* =========================================================
+   교실 모둠전 (TV 화면): QR 하나 → 학생이 A~H조를 고르면 조마다 따로 부루마불이 돌아가요.
+   TV 페이지가 조별 게임 8개를 숨은 프레임(화면 없는 방장)으로 띄우고, 상황판만 보여줘요.
+   ========================================================= */
+const HUB_LETTERS = 'ABCDEFGH';
+const Hub = { code: '', subs: {}, timer: null, speed: 800 };
+function hubSub(l) { const f = Hub.subs[l]; try { return f && f.contentWindow && f.contentWindow.__sub; } catch (e) { return null; } }
+
+function createHub() {
+  firstGesture(); Bgm.play();
+  Net.mode = 'hub'; Hub.code = genCode();
+  showScreen('hub'); $('#hubCode').textContent = Hub.code;
+  const url = location.origin + location.pathname + '?room=' + Hub.code + '&g=1';
+  $('#hubQR').innerHTML = qrSVG(url); $('#hubURL').textContent = url;
+  if (location.protocol === 'file:') $('#hubNet').textContent = '파일로 열면 학생 폰이 들어올 수 없어요. 웹에 올린 주소로 열어 주세요.';
+  const box = $('#hubSubs'); box.innerHTML = ''; Hub.subs = {};
+  HUB_LETTERS.split('').forEach(l => { const f = document.createElement('iframe'); f.src = location.pathname + '?sub=' + Hub.code + l; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; box.appendChild(f); Hub.subs[l] = f; });
+  clearInterval(Hub.timer); Hub.timer = setInterval(renderHub, 700); renderHub();
+}
+function hubAll(fn) { HUB_LETTERS.split('').forEach(l => { const s = hubSub(l); if (s && s.ready) try { fn(s, l); } catch (e) { console.error(e); } }); }
+function hubStart() {
+  const sm = $('#hubMoney').value; let n = 0;
+  hubAll(s => { s.setSpeed(+$('#hubSpeed').value || 800); if (s.S.phase === 'lobby' && s.S.players.length >= 2) { s.start(sm); n++; } });
+  if (!n) { hubToast('2명 이상 모인 조가 없어요'); return; }
+  firstGesture();
+}
+function hubToast(t) { const el = $('#hubMsg'); el.textContent = t; clearTimeout(hubToast.t); hubToast.t = setTimeout(() => el.textContent = '', 3500); }
+
+function renderHub() {
+  if (Net.mode !== 'hub') { clearInterval(Hub.timer); return; }
+  let ready = 0, lobby = 0, play = 0, over = 0, people = 0;
+  const cards = HUB_LETTERS.split('').map((l, idx) => {
+    const sub = hubSub(l), S2 = sub && sub.ready ? sub.S : null, col = PCOL[idx];
+    if (!S2) return `<div class="hcard wait" style="--c:${col}"><div class="hh"><b>${l}조</b><small>준비 중…</small></div></div>`;
+    ready++; const ps = S2.players, humans = ps.filter(p => !p.bot).length; people += humans;
+    const as = id => { const p = ps.find(x => x.id === id); return p ? assetsOf(p, S2.own) : 0; };
+    const nm = p => `${esc(p.name)}${p.bot ? ' 🤖' : ''}${!p.bot && !p.online ? ' <i class="off">⚠</i>' : ''}`;
+    if (S2.phase === 'lobby') {
+      lobby++;
+      return `<div class="hcard" style="--c:${col}"><div class="hh"><b>${l}조</b><small>${ps.length}/4명</small></div>
+        <ul class="hl">${ps.map(p => `<li>${pawnSVG(p.color)}<span>${nm(p)}</span></li>`).join('') || '<li class="empty">아직 아무도 없어요</li>'}</ul>
+        <div class="hb"><button class="mini" data-hub="bot" data-l="${l}" ${ps.length >= 4 ? 'disabled' : ''}>+ 🤖 봇</button>${ps.some(p => p.bot) ? `<button class="mini" data-hub="unbot" data-l="${l}">봇 빼기</button>` : ''}</div>
+        ${ps.length === 1 ? '<div class="note">2명 이상이어야 시작돼요</div>' : ''}</div>`;
+    }
+    const lim = maxRoundOf(ps.length);
+    if (S2.phase === 'over') {
+      over++;
+      const rk = (S2.rank || []).map(id => ps.find(p => p.id === id)).filter(Boolean), w = rk[0];
+      const kind = S2.winKind === 'tour' ? '관광지 독점' : S2.winKind === 'line' ? '라인 독점' : S2.winKind === 'turns' ? `${lim}턴 종료 · 총 자산` : S2.winKind === 'last' ? '마지막 생존' : '게임 종료';
+      return `<div class="hcard done" style="--c:${col}"><div class="hh"><b>${l}조</b><small>끝!</small></div>
+        <div class="champ">👑 ${w ? nm(w) : '-'}<small>${kind} 우승</small></div>
+        <ol class="hr">${rk.map((p, i) => `<li><b>${i + 1}등</b> ${pawnSVG(p.color)}<span>${nm(p)}</span><em>${p.out ? '파산' : mw(as(p.id))}</em></li>`).join('')}</ol></div>`;
+    }
+    play++;
+    const cp = ps.find(p => p.id === S2.order[S2.turn]);
+    const rk = ps.slice().sort((a, b) => (a.out - b.out) || as(b.id) - as(a.id));
+    return `<div class="hcard" style="--c:${col}"><div class="hh"><b>${l}조</b><small>${Math.min(S2.round, lim)}/${lim}턴</small></div>
+      <div class="now">${cp ? `${pawnSVG(cp.color)}<span><b>${nm(cp)}</b> 차례 · ${esc(SP[cp.pos].n)}</span>` : ''}</div>
+      <ol class="hr">${rk.map((p, i) => `<li class="${p.id === (cp && cp.id) ? 'cur' : ''}${p.out ? ' out' : ''}"><b>${p.out ? '-' : i + 1 + '등'}</b> ${pawnSVG(p.color)}<span>${nm(p)}</span><em>${p.out ? '파산' : mw(as(p.id))}</em></li>`).join('')}</ol></div>`;
+  }).join('');
+  $('#hubGrid').innerHTML = cards;
+  $('#hubCount').textContent = people;
+  $('#hubLobbyCtl').hidden = !lobby; $('#hubPlayCtl').hidden = !(play || over);
+  $('#hubBody').classList.toggle('playing', !!(play || over));
+  $('#hubState').textContent = ready < 8 ? `조별 방 여는 중… (${ready}/8)` : play ? `${play}개 조 진행 중${over ? ` · ${over}개 조 끝` : ''}` : over ? '모든 조가 끝났어요!' : '학생들을 기다리는 중';
+}
+function hubClick(t) {
+  const k = t.dataset.hub, l = t.dataset.l, s = l && hubSub(l);
+  if (k === 'bot' && s) s.addBot();
+  else if (k === 'unbot' && s) s.removeBot();
+  else if (k === 'fill') hubAll(s => { if (s.S.phase === 'lobby') { const want = +$('#hubFillN').value; while (s.S.players.length < want) if (!s.addBot()) break; } });
+  else if (k === 'unall') hubAll(s => { if (s.S.phase === 'lobby') s.removeBot(true); });
+  else if (k === 'start') hubStart();
+  else if (k === 'end') openModal(`<h3>모든 조를 끝낼까요?</h3><p>진행 중인 조는 지금 총 자산으로 순위를 정해요.</p><div class="btns"><button class="btn" data-close>취소</button><button class="btn gold" data-hub="end2">모두 끝내기</button></div>`);
+  else if (k === 'end2') { closeModal(); hubAll(s => s.end()); }
+  else if (k === 'again') hubAll(s => s.again());
+  renderHub();
+}
+
+/* ---------- 조별 게임(숨은 프레임 안) ---------- */
+function subBoot() {
+  Net.mode = 'host'; myIds = []; S = newState(SUB);
+  let nb = 0;
+  window.__sub = {
+    ready: false, get S() { return S; },
+    setSpeed(v) { botDelay = v; },
+    start(money) { if (S.phase !== 'lobby' || S.players.length < 2) return; S.startMoney = money || 'auto'; startGame(); },
+    end() { if (S.phase === 'play') endGame(); },
+    again() { if (S.phase !== 'over') return; S.phase = 'lobby'; S.rank = null; S.prompt = null; S.players = S.players.filter(p => p.bot || p.online); S.players.forEach(p => p.out = false); recolor(); commit(); },
+    addBot() { if (S.phase !== 'lobby' || S.players.length >= 4) return false; nb++; const p = addPlayer('bot' + nb, '봇' + nb); p.bot = true; commit(); return true; },
+    removeBot(all) { if (S.phase !== 'lobby') return; const bs = S.players.filter(p => p.bot); if (!bs.length) return; const rm = all ? bs : [bs[bs.length - 1]]; S.players = S.players.filter(p => !rm.includes(p)); recolor(); commit(); },
+  };
+  if (window.__noNet) { window.__sub.ready = true; commit(); return; }
+  (async () => { while (!await Net.host(SUB)) await sleep(1500); window.__sub.ready = true; commit(); })();
 }
 
 /* =========================================================
@@ -5077,7 +5250,7 @@ function guestJoin() {
   store.set('bm_guest', { code: Net.code || roomFromURL(), name, team: guestTeam });
   $('#btnGuestJoin').disabled = true; $('#btnGuestJoin').textContent = '연결 중…';
   if (typeof Peer === 'undefined') { $('#guestNet').textContent = '연결 모듈을 불러오지 못했어요'; return; }
-  Net.join(roomFromURL() || Net.code);
+  Net.join((roomFromURL() || Net.code) + (teamJoin ? guestTeam : ''));
 }
 let teamJoin = /[?&]g=1/.test(location.search);
 function roomFromURL() { const m = /[?&]room=([A-Za-z0-9]{4})/.exec(location.search); return m ? m[1].toUpperCase() : ''; }
@@ -5154,6 +5327,7 @@ document.addEventListener('click', e => {
     bsel.lv = bsel.lv === +k.slice(2) ? 0 : +k.slice(2);
     Sfx.hop(); renderAction(view); return;
   }
+  if (t.dataset.hub) { hubClick(t); return; }
   if (t.dataset.m) {
     const m = t.dataset.m;
     if (m === 'view') { Scene3D.setView(Scene3D.getView() === 'iso' ? 'flat' : 'iso'); closeModal(); return; }
@@ -5169,7 +5343,7 @@ document.addEventListener('click', e => {
   if (t.classList.contains('pc')) { if (view) showPlayerInfo(t.dataset.pid); return; }
   switch (t.id) {
     case 'btnCreate': createRoom(false); break;
-    case 'btnCreateTeam': createRoom(true); break;
+    case 'btnCreateTeam': createHub(); break;
     case 'btnJoinCode': { const c = $('#joinCode').value.trim().toUpperCase(); if (c.length === 4) location.href = location.pathname + '?room=' + c; break; }
     case 'btnLocal': setupLocal(); break;
     case 'btnLocalStart': startLocal(); break;
@@ -5201,6 +5375,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
+  if (HEADLESS) { subBoot(); return; }
   if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, setGuest: () => { Net.mode = 'guest'; }, receive, applyCard, salary, endByAssets, botFill, botClear, addLocalMember, tileTap, Scene3D, rollDice, taxEligible, gapToNext, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
@@ -5223,8 +5398,9 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1222-1038';
+const BUILD = '1222-1052';
 (() => {
+  if (HEADLESS) return;
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
   fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.text()).then(txt => {
