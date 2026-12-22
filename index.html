@@ -2772,8 +2772,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1222-1024"></script>
-<script src="data2.js?v=1222-1024"></script>
+<script src="data.js?v=1222-1038"></script>
+<script src="data2.js?v=1222-1038"></script>
 <script>
 (() => {
 'use strict';
@@ -3239,9 +3239,11 @@ function addLocalMember(team) {   // 이 기기(선생님)로 직접 조작하�
   const n = S.members.filter(m => m.local).length + 1;
   S.members.push({ id: 'loc' + n + '_' + Date.now() % 1e5, name: '나' + n, team, num: 0, online: true, local: true, join: S.members.reduce((a, x) => Math.max(a, x.join), -1) + 1 }); teamSync(); commit();
 }
+/* 모둠전에서 교사(방장) 화면이 대신 조작해도 되는 경우: 이 기기용 학생(🙋), 연결이 끊긴 학생, 아직 차례 학생이 정해지지 않았을 때 */
+function hostMayAct(tp, members) { const m = (members || []).find(x => x.id === tp.rep); return !m || !!m.local || (!m.bot && !m.online); }
 function authorized(from, pid) {
   if (Net.mode === 'local') return true;
-  if (S.team) { if (Net.mode === 'host' && from === myCid) return true; const tp = P(pid); return !!tp && tp.rep === from; }   // 모둠전: 지금 차례인 모둠원(또는 교사 방장)만
+  if (S.team) { const tp = P(pid); if (!tp) return false; if (Net.mode === 'host' && from === myCid && hostMayAct(tp, S.members)) return true; return tp.rep === from; }   // 모둠전: 지금 차례인 모둠원(또는 교사 방장)만
   if (from === pid) return true;
   const p = P(pid);
   return from === myCid && Net.mode === 'host' && p && !p.online; // 방장은 연결 끊긴 사람 대신 진행 가능
@@ -4501,7 +4503,7 @@ function guestRecv(m) {
 const canAct = pid => {
   if (!view) return false;
   if (Net.mode === 'local') return true;
-  if (view.team) { if (Net.mode === 'host') return true; const tp = view.players.find(x => x.id === pid); return !!tp && tp.rep === myCid; }
+  if (view.team) { const tp = view.players.find(x => x.id === pid); if (!tp) return false; if (tp.rep === myCid) return true; return Net.mode === 'host' && hostMayAct(tp, view.members); }
   if (myIds.includes(pid)) return true;
   const p = view.players.find(x => x.id === pid);
   return Net.mode === 'host' && p && !p.online;
@@ -4581,8 +4583,6 @@ function renderPlayers(s) {
   const asset = {}, alive = s.players.filter(x => !x.out); s.players.forEach(x => asset[x.id] = assetsOf(x, s.own));
   const rankOf = id => 1 + alive.filter(x => asset[x.id] > asset[id]).length;
   $('#players').classList.toggle('team', !!s.team);
-  const viewer = Net.mode === 'local' ? (s.phase === 'play' ? s.order[s.turn] : null) : (myIds.find(i => !VP(i).out) || myIds[0]);
-  const vp = viewer && VP(viewer);
   const box = $('#players'); const ids = s.order.length ? s.order : s.players.map(p => p.id);
   box.style.setProperty('--n', ids.length);
   const curId = s.phase === 'play' ? s.order[s.turn] : null;
@@ -5201,7 +5201,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 
 /* ---------- boot ---------- */
 (function boot() {
-  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, applyCard, salary, endByAssets, botFill, botClear, addLocalMember, tileTap, Scene3D, rollDice, taxEligible, gapToNext, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
+  if (location.hash === '#test') window.__bm = { get S() { return S; }, get view() { return view; }, P, commit, drawKey, land, pay, setGuest: () => { Net.mode = 'guest'; }, receive, applyCard, salary, endByAssets, botFill, botClear, addLocalMember, tileTap, Scene3D, rollDice, taxEligible, gapToNext, hostRecv, startGame, teamSync, comebackRate, CARDS, SP, G: Scene3D, Voice, Sfx, Net, act: a => sendAct(a), get myIds() { return myIds; } };
   updateAudioBtns(); Bgm.init();
   const saved = store.get('bm_name', '');
   $('#hostName').value = saved; $('#guestName').value = saved;
@@ -5223,7 +5223,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1222-1024';
+const BUILD = '1222-1038';
 (() => {
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
   if (!/^https?:/.test(location.protocol)) return;
