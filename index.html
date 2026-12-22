@@ -2839,8 +2839,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1222-1111"></script>
-<script src="data2.js?v=1222-1111"></script>
+<script src="data.js?v=1222-1607"></script>
+<script src="data2.js?v=1222-1607"></script>
 <script>
 (() => {
 'use strict';
@@ -3176,6 +3176,13 @@ async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) { w
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); Net.wake(); } });
 
 /* ---------- networking (PeerJS) ---------- */
+const ICE_CFG = { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  { urls: 'turn:global.relay.metered.ca:80', username: 'f84a333787d0da362a099ef6', credential: '5Eh/Hx4tVomvyMky' },
+  { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: 'f84a333787d0da362a099ef6', credential: '5Eh/Hx4tVomvyMky' },
+  { urls: 'turn:global.relay.metered.ca:443', username: 'f84a333787d0da362a099ef6', credential: '5Eh/Hx4tVomvyMky' },
+  { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: 'f84a333787d0da362a099ef6', credential: '5Eh/Hx4tVomvyMky' } ] };
 const Net = {
   mode: null, peer: null, conns: new Map(), conn: null, code: null, retryT: null, dead: false,
   status(t) { const el = this.mode === 'host' ? $('#hostNet') : $('#guestNet'); if (el) el.textContent = t || ''; },
@@ -3194,7 +3201,7 @@ const Net = {
   _openHost(code) {
     return new Promise((res, rej) => {
       if (this.peer) { try { this.peer.destroy(); } catch (e) { } }
-      const peer = new Peer(PFX + code, Object.assign({ debug: 1 }, window.__PEER_OPTS || {})); this.peer = peer; let opened = false;
+      const peer = new Peer(PFX + code, Object.assign({ debug: 1, config: ICE_CFG }, window.__PEER_OPTS || {})); this.peer = peer; let opened = false;
       peer.on('open', () => { opened = true; this.status(''); res(); });
       peer.on('error', e => { if (!opened) rej(e); else this.status('연결 문제: ' + e.type); });
       peer.on('disconnected', () => { setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch (e) { } }, 1500); });
@@ -3210,7 +3217,7 @@ const Net = {
   /* ---- guest ---- */
   join(code) {
     this.mode = 'guest'; this.code = code;
-    const peer = new Peer(Object.assign({ debug: 1 }, window.__PEER_OPTS || {})); this.peer = peer;
+    const peer = new Peer(Object.assign({ debug: 1, config: ICE_CFG }, window.__PEER_OPTS || {})); this.peer = peer;
     peer.on('open', () => this._connect());
     peer.on('error', e => {
       if (e.type === 'peer-unavailable') { this.status('방을 찾는 중… 방장 화면이 켜져 있는지 확인해 주세요'); this._retry(); }
@@ -5315,6 +5322,7 @@ function guestJoin() {
   $('#btnGuestJoin').disabled = true; $('#btnGuestJoin').textContent = '연결 중…';
   if (typeof Peer === 'undefined') { $('#guestNet').textContent = '연결 모듈을 불러오지 못했어요'; return; }
   Net.join((roomFromURL() || Net.code) + (teamJoin ? guestTeam : ''));
+  clearTimeout(window.__jt); window.__jt = setTimeout(() => { const b = $('#btnGuestJoin'); if (b && !(Net.conn && Net.conn.open) && b.disabled) { b.disabled = false; b.textContent = '다시 시도'; $('#guestNet').textContent = '연결이 오래 걸려요. 방장 화면이 켜져 있는지 확인하고 「다시 시도」를 눌러 주세요 (카카오톡 안이면 크롬/사파리로 열어 주세요)'; try { Net.dead = true; Net.peer && Net.peer.destroy(); } catch (e) { } Net.dead = false; Net.conn = null; clearTimeout(Net.retryT); Net.retryT = null; } }, 25000);
 }
 let teamJoin = /[?&]g=1/.test(location.search);
 function roomFromURL() { const m = /[?&]room=([A-Za-z0-9]{4})/.exec(location.search); return m ? m[1].toUpperCase() : ''; }
@@ -5463,7 +5471,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1222-1111';
+const BUILD = '1222-1607';
 (() => {
   if (HEADLESS) return;
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
