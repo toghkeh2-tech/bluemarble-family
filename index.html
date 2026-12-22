@@ -372,6 +372,8 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .hub-back{position:fixed;right:14px;top:10px;z-index:70;border:0;border-radius:14px;padding:10px 16px;font-weight:900;font-size:18px;background:#ffd23a;color:#3a2600;box-shadow:0 6px 16px rgba(0,0,0,.35);cursor:pointer}.hub-back small{font-weight:800}
 .hcard[data-k]{cursor:pointer}.hcard[data-k]:hover{transform:translateY(-3px)}.hcard[data-k]::after{content:'👁 눌러서 보드 보기';font-size:13px;font-weight:800;opacity:.45;justify-self:end}
 
+.hcard .kx{flex:none;border:0;background:#f3d4d4;color:#b3261e;font-weight:900;border-radius:8px;width:26px;height:26px;font-size:14px;cursor:pointer;padding:0}.hcard .kx:hover{background:#e5383b;color:#fff}
+
 </style>
 </head>
 <body>
@@ -2839,8 +2841,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1222-1607"></script>
-<script src="data2.js?v=1222-1607"></script>
+<script src="data.js?v=1222-1703"></script>
+<script src="data2.js?v=1222-1703"></script>
 <script>
 (() => {
 'use strict';
@@ -3230,7 +3232,7 @@ const Net = {
     if (this.conn && this.conn.open) return;
     if (!this.peer || this.peer.disconnected) { this._retry(); return; }
     const c = this.peer.connect(PFX + this.code, { reliable: true, serialization: 'json' });
-    c.on('open', () => { this.conn = c; clearTimeout(this.retryT); this.retryT = null; this.status(''); showReconnect(false); c.send({ t: 'hello', cid: myCid, name: guestName, team: guestTeam }); });
+    c.on('open', () => { this.conn = c; clearTimeout(this.retryT); this.retryT = null; this.status(''); showReconnect(false); c.send({ t: 'hello', cid: Net.asCid || myCid, name: guestName, team: guestTeam }); });
     c.on('data', m => { try { guestRecv(m); } catch (e) { console.error(e); } });
     c.on('close', () => { if (this.conn === c) { this.conn = null; showReconnect(true, '방장과 다시 연결 중…'); this._retry(); } });
     c.on('error', () => { if (this.conn === c) this.conn = null; this._retry(); });
@@ -3352,10 +3354,11 @@ async function ask(p, prompt, kinds, timeout) {
 }
 
 /* ---------- host networking handlers ---------- */
+const ALIAS = {};
 function hostRecv(conn, m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'hello') {
-    const cid = String(m.cid || '').slice(0, 20), name = String(m.name || '').trim().slice(0, 8) || '손님';
+    const raw = String(m.cid || '').slice(0, 20), cid = ALIAS[raw] || raw, name = String(m.name || '').trim().slice(0, 8) || '손님';
     if (!cid) return;
     conn.cid = cid; Net.conns.set(cid, conn);
     if (S.team) {
@@ -3371,10 +3374,14 @@ function hostRecv(conn, m) {
     }
     let p = P(cid);
     if (!p) {
-      if (S.phase !== 'lobby') { conn.send({ t: 'deny', msg: '이미 게임이 시작됐어요' }); return; }
+      if (S.phase !== 'lobby') {
+        const v = S.players.find(x => x.vacant && !x.bot);
+        if (v) { v.vacant = false; v.online = true; v.name = name; ALIAS[raw] = v.id; Net.conns.delete(cid); conn.cid = v.id; Net.conns.set(v.id, conn); conn.send({ t: 'welcome', pid: v.id }); commit(); return; }
+        conn.send({ t: 'deny', msg: '이미 게임이 시작됐어요' }); return;
+      }
       if (S.players.length >= 4) { conn.send({ t: 'deny', msg: '방이 꽉 찼어요 (최대 4명)' }); return; }
       p = addPlayer(cid, name);
-    } else { p.online = true; if (S.phase === 'lobby') p.name = name; }
+    } else { p.online = true; p.vacant = false; if (S.phase === 'lobby') p.name = name; }
     conn.send({ t: 'welcome', pid: cid });
     commit();
     return;
@@ -4599,7 +4606,8 @@ function goFinal(code) {   // 결승 조로 이동: 새 방에 같은 이름·�
 function guestRecv(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'st' && m.s) receive(m);
-  else if (m.t === 'welcome') { $('#guestForm').hidden = true; $('#guestWait').hidden = false; }
+  else if (m.t === 'welcome') { if (m.pid) { Net.asCid = m.pid; myIds = [m.pid]; } $('#guestForm').hidden = true; $('#guestWait').hidden = false; }
+  else if (m.t === 'kicked') { Net.dead = true; try { Net.conn && Net.conn.close(); } catch (e) { } $('#guestMsg').textContent = '선생님이 내보냈어요. 잠시 후 처음 화면으로 돌아가요…'; $('#guestForm').hidden = true; $('#guestWait').hidden = false; showReconnect(false); setTimeout(() => { try { store.set('bm_guest', null); } catch (e) { } location.reload(); }, 2500); }
   else if (m.t === 'goto' && m.code) goFinal(m.code);
   else if (m.t === 'deny') { Net.dead = true; $('#guestMsg').textContent = m.msg; $('#guestForm').hidden = true; $('#guestWait').hidden = false; showReconnect(false); }
 }
@@ -4640,7 +4648,7 @@ function teamListHTML(s) {
     return `<li style="--c:${PCOL[i]};${ms.length ? '' : 'opacity:.45'}"><b>${l}조 <small>${ms.length}명</small></b>${ms.map(m => `<small>${l}${m.num} ${esc(m.name)}${m.id === myCid ? ' (나)' : m.bot ? ' 🤖' : m.local ? ' 🙋' : ''}${m.online ? '' : ' ⚠'}</small>`).join(' · ') || '<small>비어 있어요</small>'}</li>`; }).join('') + '</ul>';
 }
 function plistHTML(s, showEmpty) {
-  let h = s.players.map(p => `<li>${pawnSVG(p.color)}<span>${esc(p.name)}</span><small>${p.id === myCid ? '나' : p.online ? '' : '연결 끊김'}</small></li>`).join('');
+  let h = s.players.map(p => `<li>${pawnSVG(p.color)}<span>${esc(p.name)}</span><small>${p.id === (Net.asCid || myCid) ? '나' : p.online ? '' : '연결 끊김'}</small></li>`).join('');
   if (showEmpty) for (let i = s.players.length; i < 4; i++) h += `<li class="empty">${pawnSVG(PCOL[i])}<span>빈 자리</span></li>`;
   return h;
 }
@@ -4656,7 +4664,7 @@ function renderLobby(s) {
     showScreen('hostLobby');
     $('#hostPlayers').innerHTML = plistHTML(s, true);
     $('#hostCount').textContent = s.players.length;
-    const joined = s.players.some(p => p.id === myCid);
+    const joined = s.players.some(p => p.id === (Net.asCid || myCid));
     $('#hostMeJoin').classList.toggle('done', joined);
     $('#hostName').hidden = joined;
     const b = $('#btnHostJoin'); b.textContent = joined ? '참가 완료 ✓' : '나도 참가하기'; b.disabled = joined;
@@ -4986,11 +4994,12 @@ function renderHub() {
     if (!S2) return `<div class="hcard wait" style="--c:${col}"><div class="hh"><b>${LB}</b><small>준비 중…</small></div></div>`;
     ready++; const ps = S2.players, humans = ps.filter(p => !p.bot).length; people += humans;
     const as = id => { const p = ps.find(x => x.id === id); return p ? assetsOf(p, S2.own) : 0; };
-    const nm = p => `${esc(p.name)}${p.bot ? ' 🤖' : ''}${!p.bot && !p.online ? ' <i class="off">⚠</i>' : ''}`;
+    const kx = p => (!p.bot && !p.vacant ? `<button class="kx" data-hub="kick" data-l="${l}" data-id="${esc(p.id)}" title="내보내기">✕</button>` : '');
+    const nm = p => `${esc(p.name)}${p.bot ? ' 🤖' : ''}${p.vacant ? ' <i class="off">(빈자리)</i>' : ''}${!p.bot && !p.online ? ' <i class="off">⚠</i>' : ''}`;
     if (S2.phase === 'lobby') {
       lobby++;
       return `<div class="hcard" data-k="${l}" style="--c:${col}"><div class="hh"><b>${LB}</b><small>${ps.length}/4명</small></div>
-        <ul class="hl">${ps.map(p => `<li>${pawnSVG(p.color)}<span>${nm(p)}</span></li>`).join('') || '<li class="empty">아직 아무도 없어요</li>'}</ul>
+        <ul class="hl">${ps.map(p => `<li>${pawnSVG(p.color)}<span>${nm(p)}</span>${kx(p)}</li>`).join('') || '<li class="empty">아직 아무도 없어요</li>'}</ul>
         <div class="hb"><button class="mini" data-hub="bot" data-l="${l}" ${ps.length >= 4 ? 'disabled' : ''}>+ 🤖 봇</button>${ps.some(p => p.bot) ? `<button class="mini" data-hub="unbot" data-l="${l}">봇 빼기</button>` : ''}</div>
         ${ps.length === 1 ? '<div class="note">2명 이상이어야 시작돼요</div>' : ''}</div>`;
     }
@@ -5008,7 +5017,7 @@ function renderHub() {
     const rk = ps.slice().sort((a, b) => (a.out - b.out) || as(b.id) - as(a.id));
     return `<div class="hcard" data-k="${l}" style="--c:${col}"><div class="hh"><b>${LB}</b><small>${Math.min(S2.round, lim)}/${lim}턴</small></div>
       <div class="now">${cp ? `${pawnSVG(cp.color)}<span><b>${nm(cp)}</b> 차례 · ${esc(SP[cp.pos].n)}</span>` : ''}</div>
-      <ol class="hr">${rk.map((p, i) => `<li class="${p.id === (cp && cp.id) ? 'cur' : ''}${p.out ? ' out' : ''}"><b>${p.out ? '-' : i + 1 + '등'}</b> ${pawnSVG(p.color)}<span>${nm(p)}</span><em>${p.out ? '파산' : mw(as(p.id))}</em></li>`).join('')}</ol></div>`;
+      <ol class="hr">${rk.map((p, i) => `<li class="${p.id === (cp && cp.id) ? 'cur' : ''}${p.out ? ' out' : ''}"><b>${p.out ? '-' : i + 1 + '등'}</b> ${pawnSVG(p.color)}<span>${nm(p)}</span><em>${p.out ? '파산' : mw(as(p.id))}</em>${kx(p)}</li>`).join('')}</ol></div>`;
   }).join('');
   $('#hubGrid').innerHTML = cards;
   $('#hubCount').textContent = people;
@@ -5023,6 +5032,7 @@ function hubClick(t) {
   const k = t.dataset.hub, l = t.dataset.l, s = l && hubSub(l);
   if (k === 'bot' && s) s.addBot();
   else if (k === 'unbot' && s) s.removeBot();
+  else if (k === 'kick' && s) { const p = s.S.players.find(x => x.id === t.dataset.id); if (p && confirm(`${groupLabel(l)}의 「${p.name}」 학생을 내보낼까요?${s.S.phase === 'lobby' ? '' : '\n(자리는 봇이 대신하고, 새로 들어오는 학생이 이어받을 수 있어요)'}`)) { s.kick(t.dataset.id); hubToast(`${p.name} 학생을 내보냈어요`); } }
   else if (k === 'fill') hubAll(s => { if (s.S.phase === 'lobby') { const want = +$('#hubFillN').value; while (s.S.players.length < want) if (!s.addBot()) break; } });
   else if (k === 'unall') hubAll(s => { if (s.S.phase === 'lobby') s.removeBot(true); });
   else if (k === 'start') hubStart();
@@ -5044,6 +5054,11 @@ function subBoot() {
     start(money) { if (S.phase !== 'lobby' || S.players.length < 2) return; S.startMoney = money || 'auto'; startGame(); },
     end() { if (S.phase === 'play') endGame(); },
     again() { if (S.phase !== 'over') return; S.phase = 'lobby'; S.rank = null; S.prompt = null; S.players = S.players.filter(p => p.bot || p.online); S.players.forEach(p => p.out = false); recolor(); commit(); },
+    kick(id) { const p = P(id); if (!p || p.bot) return false;
+      const c = Net.conns.get(id); if (c) { try { c.send({ t: 'kicked' }); } catch (e) { } Net.conns.delete(id); c.cid = null; setTimeout(() => { try { c.close(); } catch (e) { } }, 500); }
+      if (S.phase === 'lobby') { S.players = S.players.filter(x => x !== p); recolor(); }
+      else { p.online = false; p.vacant = true; if (waiter && waiter.pid === p.id) { const w = waiter; setTimeout(() => botAct(w), 800); } }
+      commit(); return true; },
     addBot() { if (S.phase !== 'lobby' || S.players.length >= 4) return false; nb++; const p = addPlayer('botA' + nb, '봇' + nb); p.bot = true; commit(); return true; },
     removeBot(all) { if (S.phase !== 'lobby') return; const bs = S.players.filter(p => p.bot); if (!bs.length) return; const rm = all ? bs : [bs[bs.length - 1]]; S.players = S.players.filter(p => !rm.includes(p)); recolor(); commit(); },
   };
@@ -5471,7 +5486,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1222-1607';
+const BUILD = '1222-1703';
 (() => {
   if (HEADLESS) return;
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
