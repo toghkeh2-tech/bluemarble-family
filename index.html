@@ -2841,8 +2841,8 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script src="data.js?v=1222-1703"></script>
-<script src="data2.js?v=1222-1703"></script>
+<script src="data.js?v=1224-1157"></script>
+<script src="data2.js?v=1224-1157"></script>
 <script>
 (() => {
 'use strict';
@@ -3262,10 +3262,12 @@ let WATCH = false;   // TV에서 이 조의 보드 화면을 보고 있는 중
 async function subPace(m) {
   if (!m.fx || S.phase === 'lobby') return;
   const seq = m.s.seq, t0 = Date.now();
-  const humans = () => S.players.filter(p => !p.bot && p.online).map(p => Net.conns.get(p.id)).filter(c => c && c.open);
+  const humans = () => S.players.filter(p => !p.bot && p.online && !p.out).map(p => Net.conns.get(p.id)).filter(c => c && c.open && (c.miss | 0) < 2);   // 파산했거나 응답이 계속 없는 폰은 기다리지 않아요
   if (!humans().length) { await sleep(Math.min(1500, 250 * m.fx.length)); return; }
-  while (Date.now() - t0 < 9000) { if (humans().every(c => (c.ack | 0) >= seq)) return; await sleep(60); }
+  while (Date.now() - t0 < 6000) { if (humans().every(c => (c.ack | 0) >= seq)) return; await sleep(60); }
+  humans().forEach(c => { if ((c.ack | 0) < seq) c.miss = (c.miss | 0) + 1; });
 }
+const IDLE_MS = 60000;   // 학생이 이 시간 동안 아무것도 안 누르면 봇이 대신 진행해요
 
 function newState(code) { return { v: 1, code, phase: 'lobby', players: [], order: [], turn: 0, own: {}, fund: 0, deck: [], prompt: null, dice: [3, 4], seq: 0, startMoney: 'auto', rank: null, round: 1, team: false, members: [] }; }
 const P = id => S.players.find(p => p.id === id);
@@ -3286,6 +3288,7 @@ function commit(fx) {
 function waitAct(pid, kinds, timeout) {
   return new Promise((res, rej) => {
     const w = { pid, kinds, res, rej }; waiter = w; if (isBotTurn(pid)) setTimeout(() => botAct(w), botDelay + Math.random() * 300);
+    else if (HEADLESS) { const q = P(pid); setTimeout(() => { if (waiter === w && S.phase === 'play') { w.force = true; if (q) q.afk = true; botAct(w); } }, q && q.afk ? 5000 : IDLE_MS); }
     if (timeout) setTimeout(() => { if (waiter === w) { waiter = null; res({ type: 'timeout' }); } }, timeout);
   });
 }
@@ -3335,7 +3338,7 @@ function addLocalMember(team) {   // 이 기기(선생님)로 직접 조작하�
 function hostMayAct(tp, members) { const m = (members || []).find(x => x.id === tp.rep); return !m || !!m.local || (!m.bot && !m.online); }
 function authorized(from, pid) {
   if (Net.mode === 'local') return true;
-  if (from === '__bot') return isBotTurn(pid);
+  if (from === '__bot') return isBotTurn(pid) || !!(waiter && waiter.force && waiter.pid === pid);
   if (S.team) { const tp = P(pid); if (!tp) return false; if (Net.mode === 'host' && from === myCid && hostMayAct(tp, S.members)) return true; return tp.rep === from; }   // 모둠전: 지금 차례인 모둠원(또는 교사 방장)만
   if (from === pid) return true;
   const p = P(pid);
@@ -3344,7 +3347,7 @@ function authorized(from, pid) {
 function onAct(from, a) {
   const w = waiter;
   if (!w || !a || a.pid !== w.pid || !w.kinds.includes(a.type) || !authorized(from, a.pid)) return;
-  waiter = null; w.res(a);
+  waiter = null; if (from !== '__bot') { const q = P(a.pid); if (q) q.afk = false; } w.res(a);
 }
 async function ask(p, prompt, kinds, timeout) {
   if (S.phase !== 'play') throw new Error('abort');
@@ -3386,7 +3389,7 @@ function hostRecv(conn, m) {
     commit();
     return;
   }
-  if (m.t === 'ack' && conn.cid) { conn.ack = Math.max(conn.ack | 0, m.seq | 0); return; }
+  if (m.t === 'ack' && conn.cid) { conn.ack = Math.max(conn.ack | 0, m.seq | 0); conn.miss = 0; return; }
   if (m.t === 'act' && conn.cid) onAct(conn.cid, m.a);
 }
 function hostDrop(c) {
@@ -4584,7 +4587,7 @@ async function pump() {
     const { m, done } = Q.shift();
     if (HEADLESS && !WATCH) { view = m.s; try { await subPace(m); } catch (e) { } if (done) done(); continue; }
     try {
-      if (m.fx && view && view.phase !== 'lobby' && Q.length < 6) for (const f of m.fx) await playFx(f, m.s);
+      if (m.fx && view && view.phase !== 'lobby' && Q.length < 6 && !document.hidden) for (const f of m.fx) await playFx(f, m.s);
       else if (m.fx && m.fx.some(f => f.k === 'win')) launchConfetti();
     } catch (e) { console.error(e); }
     view = m.s;
@@ -5049,7 +5052,7 @@ function subBoot() {
   Net.mode = 'host'; myIds = []; S = newState(SUB);
   let nb = 0;
   window.__sub = {
-    ready: false, get S() { return S; },
+    ready: false, get S() { return S; }, hostRecv, Net,
     setSpeed(v) { botDelay = v; },
     start(money) { if (S.phase !== 'lobby' || S.players.length < 2) return; S.startMoney = money || 'auto'; startGame(); },
     end() { if (S.phase === 'play') endGame(); },
@@ -5486,7 +5489,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1222-1703';
+const BUILD = '1224-1157';
 (() => {
   if (HEADLESS) return;
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
