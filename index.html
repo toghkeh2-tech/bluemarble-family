@@ -376,6 +376,33 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 
 .nudge{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:90;border:0;border-radius:999px;padding:14px 22px;font-weight:900;font-size:17px;background:#ffc928;color:#3b2a10;box-shadow:0 6px 0 #c28a00,0 10px 24px rgba(0,0,0,.35);cursor:pointer}.nudge[hidden]{display:none}
 
+/* ---- 플레이어 카드: 총 자산을 가장 크게, 현금·부동산은 아래 칩으로 ---- */
+.pc{grid-template-columns:auto 1fr;grid-template-rows:auto auto auto}
+.pc .pawn{grid-row:1/3}
+.pc .nm{grid-column:2;align-self:end;padding-right:30px}
+.pc .rk{position:absolute;top:-9px;left:6px;font-size:11px;font-weight:900;padding:1px 8px;border-radius:9px;background:#8a7a52;color:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.pc .rk[data-r="1"]{background:linear-gradient(#ffd84d,#f0a500);color:#4a3200}
+.pc .rk[data-r="2"]{background:linear-gradient(#e6ebf2,#aab4c2);color:#2c3440}
+.pc .rk[data-r="3"]{background:linear-gradient(#e8b27a,#b8742f);color:#fff}
+.pc .tot{grid-column:2;display:flex;align-items:baseline;gap:4px;line-height:1.05;white-space:nowrap}
+.pc .tot small{font-size:9.5px;font-weight:800;color:#8a7a52}
+.pc .tot b{font-family:"Black Han Sans";font-weight:400;font-size:clamp(17px,5vw,24px);color:#b2364a;text-shadow:0 1px 0 rgba(255,255,255,.8)}
+.pc.out .tot b{color:#777;font-size:16px}
+.pc .mrow{grid-column:1/3;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 5px;margin-top:3px}
+.pc .mn,.pc .pvc{font-family:inherit;font-size:11px;font-weight:900;line-height:1.2;padding:1px 7px;border-radius:8px;white-space:nowrap}
+.pc .mn{color:#8a5a00;background:#fff1c9}.pc .mn::before{content:"현금 ";font-weight:700;opacity:.8}
+.pc .pvc{color:#1f5e44;background:#d9f2e6}
+.pc .ex .gp{font-size:10.5px}
+.pc.cur .tot b{color:#d6204a}
+.players.team .pc .tot b{font-size:clamp(13px,3.6vw,18px)}.players.team .pc .tot small,.players.team .pc .pvc{display:none}.players.team .pc .rk{font-size:9px;top:-8px}
+.players.team .pc .mn{font-size:9.5px;padding:0 4px}
+.pc .pawn{grid-row:1/2}
+.pc .nm{padding-right:0;align-self:center}
+.pc .tot{grid-column:1/3;flex-direction:column;align-items:center;gap:0;margin-top:1px}
+.pc .tot small{font-size:9px}
+.pc .tot b{font-size:clamp(19px,5.6vw,26px)}
+.pc .mrow{margin-top:2px}
+
 </style>
 </head>
 <body>
@@ -2846,8 +2873,8 @@ var qrcode = function() {
 </script>
 <script>(function () {
   var sub = /[?&]sub=/.test(location.search);
-  if (!sub) document.write('<script src="data.js?v=1224-1356"><\/script><script src="data2.js?v=1224-1356"><\/script>');
-  else window.__loadData2 = function (cb) { if (window.__d2) { cb(); return; } var s = document.createElement('script'); s.src = 'data2.js?v=1224-1356'; s.onload = function () { window.__d2 = 1; cb(); }; s.onerror = function () { cb(); }; document.head.appendChild(s); };
+  if (!sub) document.write('<script src="data.js?v=1224-1426"><\/script><script src="data2.js?v=1224-1426"><\/script>');
+  else window.__loadData2 = function (cb) { if (window.__d2) { cb(); return; } var s = document.createElement('script'); s.src = 'data2.js?v=1224-1426'; s.onload = function () { window.__d2 = 1; cb(); }; s.onerror = function () { cb(); }; document.head.appendChild(s); };
 })();</script>
 <script>
 (() => {
@@ -4750,7 +4777,7 @@ function renderPlayers(s) {
     let el = $('#pc-' + id);
     if (!el) {
       el = document.createElement('div'); el.className = 'pc'; el.id = 'pc-' + id; el.dataset.pid = id;
-      el.innerHTML = `${pawnSVG(p.color)}<div class="nm"></div><div class="mn">0</div><div class="deeds"></div><div class="ex"></div><div class="st"></div>`;
+      el.innerHTML = `${pawnSVG(p.color)}<div class="nm"></div><div class="rk"></div><div class="tot"></div><div class="mrow"><span class="mn">0</span><span class="pvc"></span></div><div class="deeds"></div><div class="ex"></div><div class="st"></div>`;
       box.appendChild(el); shown[id] = shown[id] ?? 0;
     }
     el.querySelector('.nm').textContent = p.name + (s.team ? (myTeamId() === id ? ' (우리)' : '') : (myIds.includes(id) && Net.mode !== 'local' ? ' (나)' : ''));
@@ -4760,7 +4787,11 @@ function renderPlayers(s) {
     el.querySelector('.deeds').innerHTML = mine.map(i => `<i style="--c:${tileColor(i)}"></i>`).join('');
     { let h = 0, b = 0, v1 = 0, v2 = 0; mine.forEach(i => { const o = s.own[i]; if (o.h) h++; else if (o.b) b++; else if (o.v === 2) v2++; else if (o.v === 1) v1++; });
       const bl = [h && `호텔 ${h}`, b && `빌딩 ${b}`, v2 && `별장② ${v2}`, v1 && `별장① ${v1}`].filter(Boolean).map(x => `<span>${x}</span>`).join('') || '<span>건물 없음</span>';
-      el.querySelector('.ex').innerHTML = `<div class="ta">${p.out ? '' : rankOf(id) + '등 · '}총 <b>${mw(assetsOf(p, s.own))}</b></div><div class="pv">부동산 ${mw(assetsOf(p, s.own) - p.money)}</div>${p.out ? '' : gapLines(s, id)}<div class="bl">${bl}</div>`; }
+      const tot = assetsOf(p, s.own), rk = p.out ? 0 : rankOf(id);
+      el.querySelector('.tot').innerHTML = p.out ? '<b>파산</b>' : `<small>총 자산</small><b>${mw(tot)}</b>`;
+      const rke = el.querySelector('.rk'); rke.textContent = rk ? rk + '등' : ''; rke.dataset.r = rk;
+      el.querySelector('.pvc').textContent = '부동산 ' + mw(tot - p.money);
+      el.querySelector('.ex').innerHTML = `${p.out ? '' : gapLines(s, id)}<div class="bl">${bl}</div>`; }
     let st = '';
     if (p.out) st += '<b>파산</b>';
     if (p.island > 0) st += `<b class="isl">무인도 ${p.island}</b>`;
@@ -5538,7 +5569,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1224-1356';
+const BUILD = '1224-1426';
 (() => {
   if (HEADLESS) return;
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
