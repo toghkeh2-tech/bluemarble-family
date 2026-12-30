@@ -412,6 +412,11 @@ input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid va
 .hcard .kx.rg{background:#fff1c9;color:#8a5a00;font-size:15px;margin-right:3px}
 .hcard .kx.rg.on{background:#ffc928;box-shadow:0 0 0 3px #c28a00}
 
+.hcard .pk{display:flex;flex-wrap:wrap;gap:6px;padding:6px 4px;background:#fff7da;border-radius:10px;margin:4px 0}
+.hcard .pk small{width:100%;font-weight:800;color:#8a5a00}
+.hcard .pk button{border:0;border-radius:9px;background:#ffc928;color:#3b2a00;font-weight:900;font-size:15px;padding:6px 10px;cursor:pointer}
+.hcard .pk button.no{background:#e6e6e6;color:#444}
+
 </style>
 </head>
 <body>
@@ -2883,8 +2888,8 @@ var qrcode = function() {
 </script>
 <script>(function () {
   var sub = /[?&]sub=/.test(location.search);
-  if (!sub) document.write('<script src="data.js?v=1229-0946"><\/script><script src="data2.js?v=1229-0946"><\/script>');
-  else window.__loadData2 = function (cb) { if (window.__d2) { cb(); return; } var s = document.createElement('script'); s.src = 'data2.js?v=1229-0946'; s.onload = function () { window.__d2 = 1; cb(); }; s.onerror = function () { cb(); }; document.head.appendChild(s); };
+  if (!sub) document.write('<script src="data.js?v=1230-1242"><\/script><script src="data2.js?v=1230-1242"><\/script>');
+  else window.__loadData2 = function (cb) { if (window.__d2) { cb(); return; } var s = document.createElement('script'); s.src = 'data2.js?v=1230-1242'; s.onload = function () { window.__d2 = 1; cb(); }; s.onerror = function () { cb(); }; document.head.appendChild(s); };
 })();</script>
 <script>
 (() => {
@@ -3295,7 +3300,7 @@ function showReconnect(on, msg) { const r = $('#reconnect'); r.classList.toggle(
 /* =========================================================
    HOST: 게임 진행(권위 있는 상태) — 방장 폰(또는 한 기기 모드)에서만 돌아감
    ========================================================= */
-let S = null, running = false, waiter = null;
+let S = null, running = false, waiter = null, loopGen = 0, forceIdx = null;
 let myIds = [];          // 이 기기에서 조작하는 플레이어 id
 let guestName = '', guestTeam = '';
 const SUB = (/[?&]sub=([A-Z0-9]{5})/.exec(location.search) || [])[1] || '';   // 교실 모둠전: TV 화면 안에서 도는 조별 게임(화면 없음)
@@ -3307,7 +3312,7 @@ async function subPace(m) {
   const seq = m.s.seq, t0 = Date.now();
   const humans = () => S.players.filter(p => !p.bot && p.online && !p.out).map(p => Net.conns.get(p.id)).filter(c => c && c.open && (c.miss | 0) < 2);   // 파산했거나 응답이 계속 없는 폰은 기다리지 않아요
   if (!humans().length) { await sleep(Math.min(1500, 250 * m.fx.length)); return; }
-  while (Date.now() - t0 < 6000) { if (humans().every(c => (c.ack | 0) >= seq)) return; await sleep(60); }
+  const g0 = loopGen; while (Date.now() - t0 < 6000 && g0 === loopGen) { if (humans().every(c => (c.ack | 0) >= seq)) return; await sleep(60); }
   humans().forEach(c => { if ((c.ack | 0) < seq) c.miss = (c.miss | 0) + 1; });
 }
 
@@ -3412,6 +3417,19 @@ function hostResume() {
 setInterval(() => { if (Net.mode === 'host' && S && S.phase !== 'lobby') Net.broadcast({ t: 'hb', seq: S.seq }); }, 4000);   // 폰이 놓친 갱신을 알아채게 하는 신호
 /* 역전카드 예약(교사용): 해당 학생이 다음 턴에 황금열쇠 칸에 서고 역전카드를 받아요 */
 const RIG = {};
+/* 순서진행(교사용): 렉·멈춤을 모두 지우고 고른 학생의 차례부터 강제로 다시 시작해요 */
+function forceTurn(pid) {
+  if (!S || S.phase !== 'play') return false;
+  const idx = S.order.indexOf(pid), p = P(pid); if (idx < 0 || !p || p.out) return false;
+  const w = waiter; waiter = null; if (w) { try { w.rej(new Error('abort')); } catch (e) { } }
+  S.prompt = null; forceIdx = idx; loopGen++; running = false;   // 멈춰 있던 옛 진행은 버리고 새로 시작
+  Net.conns.forEach(c => { c.ack = S.seq; c.miss = 0; });
+  S.turn = idx; forceIdx = null;
+  lastCommitAt = Date.now();
+  commit({ k: 'toast', text: `${p.name} 차례부터 다시 시작해요`, tone: 'good' });
+  gameLoop();
+  return true;
+}
 function hostRecv(conn, m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'hello') {
@@ -3496,24 +3514,25 @@ async function startGame() {
 }
 
 async function gameLoop() {
-  if (running) return; running = true;
+  if (running) return; running = true; const my = ++loopGen;
   try {
-    while (S.phase === 'play') {
+    while (S.phase === 'play' && my === loopGen) {
       try {
         const p = cur();
         if (p && !p.out) { if (S.team) await pickRep(p); await takeTurn(p); }
         if (S.phase === 'play' && S.players.filter(x => !x.out).length <= 1) await endGame();   // 마지막 한 명만 남으면 반드시 종료+순위
       } catch (e) {
-        if (S.phase !== 'play') break;
+        if (S.phase !== 'play' || my !== loopGen) break;
         console.error('turn error', e); waiter = null; S.prompt = null; await sleep(300);   // 한 턴에서 오류가 나도 게임은 다음 사람으로 계속
       }
-      if (S.phase !== 'play') break;
+      if (S.phase !== 'play' || my !== loopGen) break;
+      if (forceIdx !== null) { S.turn = forceIdx; forceIdx = null; continue; }   // 교사가 고른 학생부터 강제로 시작
       let guard = 0;
       do { S.turn = (S.turn + 1) % S.order.length; if (S.turn === 0) S.round++; } while (P(S.order[S.turn]).out && ++guard < 10);
       if (S.round > maxRoundOf(S.players.length)) { await endByAssets(); break; }
     }
   } catch (e) { console.error(e); }
-  running = false;
+  if (my === loopGen) running = false;
 }
 
 const d6 = () => 1 + rnd(6);
@@ -5074,7 +5093,7 @@ function renderOver(s) {
    TV 페이지가 조별 게임 8개를 숨은 프레임(화면 없는 방장)으로 띄우고, 상황판만 보여줘요.
    ========================================================= */
 const HUB_LETTERS = 'ABCDEFGH';
-const Hub = { code: '', subs: {}, timer: null, speed: 800, keys: HUB_LETTERS.split(''), stage: 'pre', seeds: {}, watching: '' };
+const Hub = { pickL: '', code: '', subs: {}, timer: null, speed: 800, keys: HUB_LETTERS.split(''), stage: 'pre', seeds: {}, watching: '' };
 function hubSub(l) { const f = Hub.subs[l]; try { return f && f.contentWindow && f.contentWindow.__sub; } catch (e) { return null; } }
 
 function createHub() {
@@ -5131,7 +5150,7 @@ function renderHub() {
     const rk = ps.slice().sort((a, b) => (a.out - b.out) || as(b.id) - as(a.id));
     const idle = sub.idle ? Math.floor(sub.idle() / 1000) : 0, stall = idle >= 15;
     const rg = (p, i) => (!p.bot && !p.vacant && !p.out && i >= 2 ? `<button class="kx rg${sub.rigged(p.id) ? ' on' : ''}" data-hub="rig" data-l="${l}" data-id="${esc(p.id)}" title="다음 턴에 황금열쇠(역전카드)">🔑</button>` : '');
-    return `<div class="hcard${stall ? ' stall' : ''}" data-k="${l}" style="--c:${col}"><div class="hh"><b>${LB}</b><small>${stall ? `⚠ ${idle}초째 멈춤 ` : ''}${Math.min(S2.round, lim)}/${lim}턴</small><button class="rs${stall ? ' hot' : ''}" data-hub="resume" data-l="${l}">⏯ 재개</button></div>
+    return `<div class="hcard${stall ? ' stall' : ''}" data-k="${l}" style="--c:${col}"><div class="hh"><b>${LB}</b><small>${stall ? `⚠ ${idle}초째 멈춤 ` : ''}${Math.min(S2.round, lim)}/${lim}턴</small><button class="rs${stall ? ' hot' : ''}" data-hub="pick" data-l="${l}">▶ 순서진행</button></div>${Hub.pickL === l ? `<div class="pk"><small>누구 차례부터 시작할까요?</small>${ps.filter(p => !p.out).map(p => `<button data-hub="force" data-l="${l}" data-id="${esc(p.id)}">${nm(p)}</button>`).join('')}<button class="no" data-hub="pick" data-l="${l}">닫기</button></div>` : ''}
       <div class="now">${cp ? `${pawnSVG(cp.color)}<span><b>${nm(cp)}</b> 차례 · ${esc(SP[cp.pos].n)}</span>` : ''}</div>
       <ol class="hr">${rk.map((p, i) => `<li class="${p.id === (cp && cp.id) ? 'cur' : ''}${p.out ? ' out' : ''}"><b>${p.out ? '-' : i + 1 + '등'}</b> ${pawnSVG(p.color)}<span>${nm(p)}</span><em>${p.out ? '파산' : mw(as(p.id))}</em>${rg(p, i)}${kx(p)}</li>`).join('')}</ol></div>`;
   }).join('');
@@ -5149,6 +5168,8 @@ function hubClick(t) {
   if (k === 'bot' && s) s.addBot();
   else if (k === 'unbot' && s) s.removeBot();
   else if (k === 'kick' && s) { const p = s.S.players.find(x => x.id === t.dataset.id); if (p && confirm(`${groupLabel(l)}의 「${p.name}」 학생을 내보낼까요?${s.S.phase === 'lobby' ? '' : '\n(자리는 봇이 대신하고, 새로 들어오는 학생이 이어받을 수 있어요)'}`)) { s.kick(t.dataset.id); hubToast(`${p.name} 학생을 내보냈어요`); } }
+  else if (k === 'pick') { Hub.pickL = Hub.pickL === l ? '' : l; renderHub(); }
+  else if (k === 'force' && s) { const id = t.dataset.id, p = s.S.players.find(x => x.id === id); Hub.pickL = ''; if (p && s.force(id)) hubToast(`${groupLabel(l)}: ${p.name} 차례부터 강제로 다시 시작했어요`); renderHub(); }
   else if (k === 'resume' && s) { const r = s.resume(); hubToast(`${groupLabel(l)} 재개 신호를 보냈어요`); }
   else if (k === 'resumeAll') { hubAll(s => { if (s.S.phase === 'play') s.resume(); }); hubToast('진행 중인 모든 조에 재개 신호를 보냈어요'); }
   else if (k === 'rig' && s) { const id = t.dataset.id, p = s.S.players.find(x => x.id === id); if (p) { const on = s.rig(id, !s.rigged(id)); hubToast(on ? `${p.name} 학생: 다음 턴에 황금열쇠 칸에 서고 역전카드를 받아요` : `${p.name} 학생 예약을 취소했어요`); } }
@@ -5200,6 +5221,7 @@ function subExtras(api) {
   api.seed = list => { let k = 0; list.forEach(x => { const p = addPlayer(x.bot ? 'bot' + (++k) : x.id, x.name); if (x.bot) p.bot = true; else p.online = false; }); commit(); };
   api.rankInfo = () => (S.rank || S.players.map(p => p.id)).map(id => { const p = P(id); return p && { id: p.id, name: p.name, bot: !!p.bot }; }).filter(Boolean);
   api.resume = () => hostResume();
+  api.force = id => forceTurn(id);
   api.idle = () => (S.phase === 'play' ? Date.now() - lastCommitAt : 0);
   api.rig = (id, on) => { if (on) RIG[id] = true; else delete RIG[id]; return !!RIG[id]; };
   api.rigged = id => !!RIG[id];
@@ -5614,7 +5636,7 @@ renderOver = s => { if (s.phase !== 'over') overDismissed = false; if (overDismi
 })();
 
 /* 새 버전 자동 확인: 옛 화면이 캐시에 남아 있으면 새 주소로 다시 연다 */
-const BUILD = '1229-0946';
+const BUILD = '1230-1242';
 (() => {
   if (HEADLESS) return;
   try { const t = document.getElementById('buildTag'); if (t) t.textContent = '버전 ' + BUILD; } catch (e) {}
